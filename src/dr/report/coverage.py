@@ -1,0 +1,188 @@
+"""Coverage report + run manifest. A run always emits these, even when it stops early."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, Any
+
+from ..claims import claim_stats
+from ..graph import build as build_graph, export_graphml, export_svg, top_hubs
+
+if TYPE_CHECKING:
+    from ..pipeline import Ctx
+
+REASON_LABELS = {
+    "near-dup-of": "duplicate (near-identical text)",
+    "thin": "too little text",
+    "http-4": "http error",
+    "http-5": "http error",
+    "paywall-or-js": "paywall or JS-only",
+    "no-text": "no extractable text",
+    "unsupported-type": "unsupported content type",
+    "too-large": "response too large",
+    "network": "network error",
+}
+
+
+def _reason_label(reason: str | None) -> str:
+    if not reason:
+        return "unknown"
+    for prefix, label in REASON_LABELS.items():
+        if reason.startswith(prefix):
+            return label if prefix != "near-dup-of" else f"{label} of page {reason.split(':')[-1]}"
+    return reason
+
+
+def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str, Any]:
+    out_dir = ctx.paths.run_dir(ctx.run_id)
+    counts = ctx.store.counts(ctx.run_id)
+    gate = ctx.gate.snapshot()
+    subquestions = ctx.store.subquestions(ctx.run_id)
+    pages = ctx.store.run_pages(ctx.run_id)
+
+    claims_info = claim_stats(ctx.store, ctx.cfg.run.project)
+    graph_info: dict[str, int] = {"entities": 0, "edges": 0, "contested_edges": 0,
+                                 "retired_edges": 0}
+    hub_line = ""
+    if claims_info["claims"]:
+        graph_info = build_graph(ctx.store, ctx.cfg.run.project)
+        export_graphml(ctx.store, ctx.cfg.run.project, out_dir / "graph.graphml")
+        export_svg(ctx.store, ctx.cfg.run.project, out_dir / "graph.svg")
+        hubs = top_hubs(ctx.store, ctx.cfg.run.project, limit=6)
+        hub_line = ", ".join(f"{h['name']} ({h['degree']})" for h in hubs)
+
+    extraction: dict[str, Any] = {}
+    note = ctx.store.conn.execute(
+        "SELECT body FROM notes WHERE run_id = ? AND kind = 'claims' ORDER BY id DESC LIMIT 1",
+        (ctx.run_id,),
+    ).fetchone()
+    if note and note["body"]:
+        try:
+            extraction = json.loads(note["body"])
+        except json.JSONDecodeError:
+            extraction = {}
+
+    per_sq: dict[int, dict[str, int]] = {}
+    for row in ctx.store.conn.execute(
+        "SELECT subquestion_id, COUNT(*) AS q, COALESCE(SUM(n_results),0) AS r"
+        " FROM queries WHERE run_id = ? GROUP BY subquestion_id", (ctx.run_id,)
+    ).fetchall():
+        per_sq[int(row["subquestion_id"] or 0)] = {"queries": int(row["q"]), "results": int(row["r"])}
+
+    fetched = pages.get("fetched", [])
+    duplicates = pages.get("duplicate", [])
+    rejected = pages.get("rejected", [])
+    known = pages.get("known", [])
+    candidates = pages.get("candidate", [])
+
+    lines: list[str] = []
+    lines.append(f"# Coverage — {ctx.cfg.run.question}")
+    lines.append("")
+    lines.append(f"- run: `{ctx.run_id}`")
+    lines.append(f"- project: `{ctx.run['project']}`")
+    lines.append(f"- status: **{status}**" + (f" ({error})" if error else ""))
+    lines.append(f"- search backend: `{ctx.search.backend()}`")
+    lines.append(f"- planner: `{ctx.cfg.models.planner}` · embedder: `{ctx.cfg.models.embedder}`")
+    lines.append(f"- budget: {gate['elapsed_min']} min of {gate['caps']['wall_clock_min']} "
+                 f"({gate['ratio'] * 100:.0f}%), {gate['pages']} of {gate['caps']['max_pages']} pages, "
+                 f"{gate['tokens_in'] + gate['tokens_out']:,} of {gate['caps']['max_tokens']:,} tokens")
+    lines.append("")
+    lines.append("## Subquestions")
+    lines.append("")
+    lines.append("| # | Subquestion | Queries | Results |")
+    lines.append("|---|---|---|---|")
+    for i, sq in enumerate(subquestions, 1):
+        stats = per_sq.get(sq["id"], {"queries": 0, "results": 0})
+        lines.append(f"| {i} | {sq['question']} | {stats['queries']} | {stats['results']} |")
+    lines.append("")
+    lines.append("## Corpus")
+    lines.append("")
+    lines.append("| Metric | Value |")
+    lines.append("|---|---|")
+    lines.append(f"| candidates found | {len(candidates)} |")
+    lines.append(f"| pages ingested | {len(fetched)} |")
+    lines.append(f"| already known to project | {len(known)} |")
+    lines.append(f"| duplicates dropped | {len(duplicates)} |")
+    lines.append(f"| pages rejected | {len(rejected)} |")
+    lines.append(f"| chunks stored | {counts['chunks']} |")
+    lines.append(f"| chunks vector-indexed | {ctx.vstore.count()} |")
+    total_chars = sum(int(p.get("chars") or 0) for p in fetched)
+    lines.append(f"| characters ingested | {total_chars:,} |")
+    if fetched:
+        lines.append(f"| mean chars/page | {total_chars // max(len(fetched), 1):,} |")
+    lines.append("")
+    lines.append("## Claims and claim graph")
+    lines.append("")
+    lines.append("| Metric | Value |")
+    lines.append("|---|---|")
+    lines.append(f"| claims stored | {claims_info['claims']} |")
+    lines.append(f"| contested claims | {claims_info['contested']} |")
+    lines.append(f"| pages with claims | {claims_info['pages_with_claims']} |")
+    if extraction:
+        lines.append(f"| quote check rejected | {extraction.get('quote_rejected', 0)} of "
+                     f"{extraction.get('proposed', 0)} proposed |")
+        lines.append(f"| duplicate claims merged | {extraction.get('duplicates', 0)} |")
+    lines.append(f"| entities | {graph_info['entities']} |")
+    lines.append(f"| edges | {graph_info['edges']} |")
+    lines.append(f"| contested edges | {graph_info['contested_edges']} |")
+    lines.append(f"| retired edges (superseded) | {graph_info.get('retired_edges', 0)} |")
+    lines.append("")
+    if hub_line:
+        lines.append(f"Most connected: {hub_line}")
+        lines.append("")
+    if claims_info["claims"]:
+        lines.append("`graph.graphml` (Gephi/yEd) and `graph.svg` (one-page view) are in this folder.")
+        lines.append("")
+
+    if duplicates or rejected:
+        lines.append("## Dropped pages")
+        lines.append("")
+        lines.append("| URL | Reason |")
+        lines.append("|---|---|")
+        for page in duplicates + rejected:
+            lines.append(f"| {page['url'][:110]} | {_reason_label(page.get('run_reason') or page.get('reason'))} |")
+        lines.append("")
+    lines.append("## Boundary of this milestone")
+    lines.append("")
+    if claims_info["claims"]:
+        lines.append("M2 stops after extraction: every claim is quote-checked and graphed, and the "
+                     "corpus is retrievable through `recall`. Synthesis, section writing and the cited "
+                     "report are M4.")
+    else:
+        lines.append("M1 stops after embedding: the corpus is searchable, but claims, the claim graph, "
+                     "synthesis and the cited report are M2–M4. Nothing below the stored chunks has been "
+                     "summarised by a model yet.")
+    lines.append("")
+
+    (out_dir / "coverage.md").write_text("\n".join(lines), encoding="utf-8")
+
+    summary: dict[str, Any] = {
+        "run_id": ctx.run_id,
+        "project": ctx.run["project"],
+        "project_dir": ctx.paths.out.as_posix(),
+        "question": ctx.cfg.run.question,
+        "status": status,
+        "error": error,
+        "phase": (ctx.store.run(ctx.run_id) or {}).get("phase"),
+        "started_at": ctx.run["created_at"],
+        "search_backend": ctx.search.backend(),
+        "models": ctx.cfg.models.model_dump(),
+        "budget": gate,
+        "claims": claims_info,
+        "graph": graph_info,
+        "extraction": extraction,
+        "counts": {
+            "subquestions": len(subquestions),
+            "candidates": len(candidates),
+            "fetched": len(fetched),
+            "known": len(known),
+            "duplicates": len(duplicates),
+            "rejected": len(rejected),
+            "chunks": counts["chunks"],
+            "vectors": ctx.vstore.count(),
+        },
+        "subquestions": subquestions,
+    }
+    (out_dir / "run_manifest.json").write_text(json.dumps(summary, indent=2, default=str),
+                                               encoding="utf-8")
+    return summary

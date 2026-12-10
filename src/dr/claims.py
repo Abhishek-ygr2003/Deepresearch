@@ -1,0 +1,293 @@
+"""M2 — claim extraction: chunk -> claim cards, with code-side quote validation.
+
+The model never emits ids, dates or statuses: code adds them, because every field the
+model fills is a field it can hallucinate (§10.2).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import TYPE_CHECKING, Any
+
+from .clean.chunk import est_tokens
+from .clean.triples import key_of, normalize_text
+from .llm import LLMError
+
+if TYPE_CHECKING:
+    from .pipeline import Ctx
+
+BATCH_CHUNKS = 4
+MAX_CLAIMS_PER_CHUNK = 10
+MIN_QUOTE_CHARS = 15
+# The extractor is a reasoning model: it spends completion tokens thinking before it emits
+# JSON, so a small max_tokens comes back finish_reason=length with the array cut off. Give it
+# room, and keep the input side of the window clear for it (see usable_tokens below).
+MAX_OUTPUT_TOKENS = 4200
+BATCH_RESERVE_TOKENS = MAX_OUTPUT_TOKENS + 800
+
+CLAIM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "claims": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "chunk": {"type": "integer"},
+                    "subject": {"type": "string"},
+                    "predicate": {"type": "string"},
+                    "object": {"type": "string"},
+                    "quote": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["fact", "number", "quote", "attribution"]},
+                    "confidence": {"type": "number"},
+                },
+                "required": ["chunk", "subject", "predicate", "object", "quote", "kind", "confidence"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["claims"],
+    "additionalProperties": False,
+}
+
+SYSTEM = (
+    "You extract atomic factual claims from text. Rules:\n"
+    "- One claim = one subject, one predicate, one object. Split compound sentences.\n"
+    "- Most paragraphs contain several facts. Aim for 2-4 claims per chunk; do not skip numbers, "
+    "dates, company names, capacities, costs or timelines.\n"
+    "- `quote` must be copied verbatim from the numbered chunk you attribute it to.\n"
+    "- `chunk` is the number in square brackets the sentence came from.\n"
+    "- Skip opinions, speculation, questions and marketing.\n"
+    "- `confidence` is your own 0-1 certainty that the quote supports the claim.\n"
+    "- Never invent numbers, dates, names or ids. If a chunk holds no claim, emit none for it.\n"
+    "Return only JSON."
+)
+
+_WS = re.compile(r"\s+")
+
+
+def _norm(text: str) -> str:
+    return _WS.sub(" ", (text or "")).strip()
+
+
+def quote_in_chunk(quote: str, chunk_text: str) -> bool:
+    """The citation gate: the quote has to actually exist in the chunk.
+
+    Whitespace is collapsed and case ignored (models recapitalise and re-wrap), but the
+    words themselves must be present — no paraphrase, no stitching.
+    """
+    q = _norm(quote).strip("\"'“”")
+    if len(q) < MIN_QUOTE_CHARS:
+        return False
+    return q.lower() in _norm(chunk_text).lower()
+
+
+def _next_evidence_number(store, project: str) -> int:
+    row = store.conn.execute(
+        "SELECT MAX(CAST(SUBSTR(evidence_id, 4) AS INTEGER)) FROM claims"
+        " WHERE project = ? AND evidence_id LIKE 'EV-%'",
+        (project,),
+    ).fetchone()
+    return int(row[0] or 0) + 1
+
+
+def _existing_keys(store, project: str) -> set[str]:
+    rows = store.conn.execute(
+        "SELECT subject, predicate, object FROM claims WHERE project = ?", (project,)
+    ).fetchall()
+    return {key_of(r["subject"], r["predicate"], r["object"]) for r in rows}
+
+
+def _batches(chunks: list[dict[str, Any]], usable_tokens: int):
+    batch: list[dict[str, Any]] = []
+    total = 0
+    for chunk in chunks:
+        size = est_tokens(chunk["text"])
+        if batch and (total + size > usable_tokens or len(batch) >= BATCH_CHUNKS):
+            yield batch
+            batch, total = [], 0
+        batch.append(chunk)
+        total += size
+    if batch:
+        yield batch
+
+
+def _prompt(page: dict[str, Any], chunks: list[dict[str, Any]]) -> str:
+    lines = [
+        f"PAGE: {page.get('title') or page.get('url')}",
+        f"URL: {page.get('url')}",
+        f"PUBLISHED: {page.get('published_date') or 'unknown'}",
+        "",
+        "CHUNKS",
+    ]
+    for i, chunk in enumerate(chunks):
+        lines.append(f"[{i}] {chunk['text']}")
+    return "\n\n".join(lines)
+
+
+def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str, int]:
+    """Extract claims for every project page that has chunks but no claims yet."""
+    store = ctx.store
+    project = ctx.cfg.run.project
+    rows = store.conn.execute(
+        "SELECT p.* FROM pages p"
+        " WHERE p.project = ? AND p.status = 'fetched'"
+        "   AND EXISTS (SELECT 1 FROM chunks c WHERE c.page_id = p.id)"
+        "   AND NOT EXISTS (SELECT 1 FROM claims cl WHERE cl.source_page = p.id)"
+        " ORDER BY p.id",
+        (project,),
+    ).fetchall()
+    pages = [dict(r) for r in rows]
+    if max_pages:
+        pages = pages[:max_pages]
+
+    stats = {"pages": 0, "proposed": 0, "accepted": 0, "quote_rejected": 0,
+             "empty_rejected": 0, "duplicates": 0, "truncated": 0}
+    if not pages:
+        return stats
+
+    seen = _existing_keys(store, project)
+    evidence = _next_evidence_number(store, project)
+
+    # Batch against the context the model is actually loaded with: LM Studio JIT-loads at its
+    # own default, which can be half of models.context_window, and an over-long prompt silently
+    # truncates instead of failing.
+    loaded = ctx.llm.loaded_context(ctx.cfg.models.extractor)
+    window = min(ctx.cfg.models.context_window, loaded or ctx.cfg.models.context_window)
+    usable = max(1200, window - BATCH_RESERVE_TOKENS)
+    ctx.log(f"  extractor context {window} tokens -> {usable} usable per batch")
+
+    for page in pages:
+        chunks = store.chunks_for_page(page["id"])
+        if not chunks:
+            continue
+        stats["pages"] += 1
+        before = stats["accepted"]
+
+        queue = [list(b) for b in _batches(chunks, usable)]
+        while queue:
+            batch = queue.pop(0)
+            # output budget cannot eat into the prompt we just sent
+            spent_in = sum(est_tokens(c["text"]) for c in batch) + est_tokens(SYSTEM) + 600
+            out_budget = max(1200, min(MAX_OUTPUT_TOKENS, window - spent_in))
+            try:
+                payload, meta = ctx.llm.structured(
+                    ctx.cfg.models.extractor,
+                    SYSTEM,
+                    _prompt(page, batch),
+                    CLAIM_SCHEMA,
+                    schema_name="claims",
+                    max_tokens=out_budget,
+                    phase="p4",
+                    with_meta=True,
+                )
+            except LLMError as exc:
+                # a cut-off reply is not a bad page: the batch was too big for the budget
+                stats["truncated"] += 1
+                if len(batch) > 1:
+                    mid = len(batch) // 2
+                    queue[:0] = [batch[:mid], batch[mid:]]
+                    ctx.log(f"  batch of {len(batch)} came back unreadable on "
+                            f"{page['url'][:40]}; retrying as {mid}+{len(batch) - mid}")
+                else:
+                    ctx.log(f"  extraction failed on {page['url'][:60]}: {exc}")
+                continue
+            if meta.get("finish") == "length":
+                stats["truncated"] += 1
+                ctx.log(f"  output hit the {out_budget}-token cap on {page['url'][:40]}; "
+                        f"claims after the cut are lost")
+
+            per_chunk: dict[int, int] = {}
+            for raw in payload.get("claims", []):
+                stats["proposed"] += 1
+                try:
+                    idx = int(raw.get("chunk", -1))
+                except (TypeError, ValueError):
+                    idx = -1
+                if idx < 0 or idx >= len(batch):
+                    stats["empty_rejected"] += 1
+                    continue
+                if per_chunk.get(idx, 0) >= MAX_CLAIMS_PER_CHUNK:
+                    stats["empty_rejected"] += 1
+                    continue
+
+                subject = _norm(raw.get("subject", ""))
+                predicate = _norm(raw.get("predicate", ""))
+                obj = _norm(raw.get("object", ""))
+                quote = _norm(raw.get("quote", ""))
+                if not (subject and predicate and obj and quote):
+                    stats["empty_rejected"] += 1
+                    continue
+
+                chunk = batch[idx]
+                if not quote_in_chunk(quote, chunk["text"]):
+                    stats["quote_rejected"] += 1
+                    continue
+
+                key = key_of(subject, predicate, obj)
+                if key in seen:
+                    stats["duplicates"] += 1
+                    continue
+
+                try:
+                    confidence = max(0.0, min(1.0, float(raw.get("confidence", 0.6))))
+                except (TypeError, ValueError):
+                    confidence = 0.5
+
+                store.conn.execute(
+                    "INSERT INTO claims (project, run_id, subject, predicate, object, quote, kind,"
+                    " confidence, source_page, source_chunk, evidence_id, status, contested, created_at)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (project, ctx.run_id, subject, predicate, obj, quote,
+                     raw.get("kind", "fact"), confidence, page["id"], chunk["id"],
+                     f"EV-{evidence:05d}", "reported", 0, store.now()),
+                )
+                evidence += 1
+                seen.add(key)
+                per_chunk[idx] = per_chunk.get(idx, 0) + 1
+                stats["accepted"] += 1
+
+        store.conn.commit()
+        ctx.log(f"  +{stats['accepted'] - before} claims <- {page['url'][:70]}")
+
+    mark_contested(store, project)
+    store.conn.execute(
+        "INSERT INTO notes (run_id, ts, kind, body) VALUES (?,?,?,?)",
+        (ctx.run_id, store.now(), "claims", json.dumps(stats)),
+    )
+    store.conn.commit()
+    ctx.log(f"  claims: {stats['accepted']} accepted, {stats['quote_rejected']} failed the "
+            f"quote check, {stats['duplicates']} duplicates")
+    return stats
+
+
+def mark_contested(store, project: str) -> int:
+    """Same (subject, predicate) with different objects: both sides are kept and flagged."""
+    rows = store.conn.execute(
+        "SELECT id, subject, predicate, object FROM claims WHERE project = ?", (project,)
+    ).fetchall()
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in rows:
+        key = (normalize_text(row["subject"]), normalize_text(row["predicate"]))
+        groups.setdefault(key, []).append(dict(row))
+    flagged = 0
+    for claims in groups.values():
+        objects = {normalize_text(c["object"]) for c in claims}
+        if len(objects) > 1:
+            for claim in claims:
+                store.conn.execute("UPDATE claims SET contested = 1 WHERE id = ?", (claim["id"],))
+                flagged += 1
+    store.conn.commit()
+    return flagged
+
+
+def claim_stats(store, project: str) -> dict[str, int]:
+    row = store.conn.execute(
+        "SELECT COUNT(*) AS total, COALESCE(SUM(contested),0) AS contested FROM claims WHERE project = ?",
+        (project,),
+    ).fetchone()
+    pages = store.conn.execute(
+        "SELECT COUNT(DISTINCT source_page) FROM claims WHERE project = ?", (project,)
+    ).fetchone()[0]
+    return {"claims": int(row["total"]), "contested": int(row["contested"]), "pages_with_claims": int(pages)}

@@ -1,0 +1,46 @@
+run:
+  question: "How are solid-state batteries scaling in 2026?"
+  project: default
+  deliverable: { kind: report, sections: 7, length: medium, audience: technical }
+
+budget:                      # hard stops - the first one hit wins
+  wall_clock_min: 45
+  max_pages: 80              # pages actually ingested (not fetched)
+  max_tokens: 1_500_000
+  max_depth: 2
+  max_subquestions: 20
+  max_new_sources_per_pass: 15
+  soft_stop_ratio: 0.8
+  stop_mode: auto            # auto | manual
+
+concurrency:                 # 16 GB box: fetches overlap, inference does not
+  fetches: 3
+  llm_calls: 1
+
+quality:
+  min_source_tier: 2
+  prefer_recent_months: 18
+  min_extract_chars: 800
+  require_citation: true
+  min_new_claims_per_pass: 15
+  max_duplicate_ratio: 0.45
+
+models:                      # role -> LM Studio model id (as installed)
+  planner:    groot-19b-a3b-261023
+  extractor:  mistralai/ministral-3-14b-reasoning
+  writer:     swift-1.5-qwen3.8-27b-gsq-rco
+  verifier:   mistralai/ministral-3-14b-reasoning
+  embedder:   text-embedding-nomic-embed-text-v1.5
+  base_url:   http://127.0.0.1:1234/v1
+  context_window: 16384
+  temperature: 0.2
+  request_timeout_s: 300
+
+search:
+  backend: auto              # auto | searxng | ddg   (auto: searxng if up, else ddg)
+  searxng_url: http://127.0.0.1:8080
+  results_per_query: 8
+  timeout_s: 20
+
+paths:
+  data_dir: data
