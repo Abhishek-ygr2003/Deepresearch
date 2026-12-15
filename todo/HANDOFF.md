@@ -94,9 +94,8 @@ Known baselines (not regressions):
 - Git prints LF→CRLF warnings on Windows; harmless.
 - `data/` is git-ignored; it contains 3 existing project DBs (used by `dr doctor`).
 - If `git status` is not clean, check for CRLF-only changes before committing.
-- Push was attempted at the end of the session — check `git status -sb` / GitHub to see
-  whether credentials allowed it. If not pushed, run:
-  `git push origin main`.
+- Pushed to `origin/main` at `769ded5`; GitHub Actions CI starts automatically. Check the
+  run and fix any matrix failures (CI has not been observed running yet).
 
 ---
 
@@ -104,7 +103,8 @@ Known baselines (not regressions):
 
 ### P0 — finish the publishable release (1–2 days)
 
-1. **Push and watch CI** — confirm GitHub Actions matrix is green (`gh run watch`).
+1. **Confirm the first CI run is green** — `gh run watch` (or GitHub Actions tab) for
+   `769ded5`; fix any matrix failures.
 2. **Build + install the wheel in a clean venv** (`python -m build`, `pip install dist/*.whl`,
    `dr --help`, `dr init`, `dr doctor --offline`). Add `py.typed` if desired.
 3. **Docker smoke test** — `docker compose up --build`; check `http://127.0.0.1:8765` and
