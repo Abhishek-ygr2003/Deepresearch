@@ -94,7 +94,9 @@ Known baselines (not regressions):
 - Git prints LF→CRLF warnings on Windows; harmless.
 - `data/` is git-ignored; it contains 3 existing project DBs (used by `dr doctor`).
 - If `git status` is not clean, check for CRLF-only changes before committing.
-- Pushed to `origin/main`; latest commit is `6b25f4f` and CI for it is green.
+- Pushed to `origin/main`; latest commit is `a6022c5` and CI for `6b25f4f` is green.
+- Docker CLI is not installed on this machine; compose was not run. A machine with Docker
+  should run `docker compose up --build` before v0.3.0 is announced.
 
 ---
 
