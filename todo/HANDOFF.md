@@ -94,8 +94,7 @@ Known baselines (not regressions):
 - Git prints LF→CRLF warnings on Windows; harmless.
 - `data/` is git-ignored; it contains 3 existing project DBs (used by `dr doctor`).
 - If `git status` is not clean, check for CRLF-only changes before committing.
-- Pushed to `origin/main` at `769ded5`; GitHub Actions CI starts automatically. Check the
-  run and fix any matrix failures (CI has not been observed running yet).
+- Pushed to `origin/main`; latest commit is `6b25f4f` and CI for it is green.
 
 ---
 
@@ -103,47 +102,46 @@ Known baselines (not regressions):
 
 ### P0 — finish the publishable release (1–2 days)
 
-1. **Confirm the first CI run is green** — `gh run watch` (or GitHub Actions tab) for
-   `769ded5`; fix any matrix failures.
-2. **Build + install the wheel in a clean venv** (`python -m build`, `pip install dist/*.whl`,
-   `dr --help`, `dr init`, `dr doctor --offline`). Add `py.typed` if desired.
-3. **Docker smoke test** — `docker compose up --build`; check `http://127.0.0.1:8765` and
-   that `dr` reaches the host model endpoint. (Not run in this session — Docker may be absent.)
-4. **Real sample run + GIF** — run `run.small.yaml` against a real model, commit
+1. **CI + wheel** — ✅ CI green on `6b25f4f`; wheel built and installed in a clean venv.
+   Re-check CI after any new commit (`gh run watch`).
+2. **Docker smoke test** — `docker compose up --build` on a machine with Docker (Docker CLI
+   was not installed on this machine); check `http://127.0.0.1:8765` and that `dr` reaches
+   the host model endpoint.
+3. **Real sample run + GIF** — run `run.small.yaml` against a real model, commit
    `examples/sample-run/` (`report.md`, `coverage.md`, `graph.svg`, `run_manifest.json`),
    record a 60s GIF, add screenshots to `docs/media/` and hero section to README.
-5. **Fake model server + golden E2E test** — `tests/fixtures/model_server.py` with scripted
+4. **Fake model server + golden E2E test** — `tests/fixtures/model_server.py` with scripted
    responses and fault injection; run P0→P6 against a local fixture site in `<10s`. This is
    the biggest remaining testing gap.
-6. **Curate `evals/benchmark.jsonl`** (10 questions minimum) and publish metrics in
+5. **Curate `evals/benchmark.jsonl`** (10 questions minimum) and publish metrics in
    `docs/benchmarks.md` with hardware + exact command.
 
 ### P1 — "anyone can configure it" and architecture (2–4 days)
 
-7. **Per-role provider abstraction** — `src/dr/providers/` with `ChatBackend` protocol,
+6. **Per-role provider abstraction** — `src/dr/providers/` with `ChatBackend` protocol,
    `capabilities()`, per-role `backend`/`model`, `api_key_env`; move schema/retry logic into
    backend. Keep old `run.yaml` working via migration.
-8. **Prompts as files** — move prompt strings from `claims.py`, `verify.py`,
+7. **Prompts as files** — move prompt strings from `claims.py`, `verify.py`,
    `report/synth.py`, `p1_plan.py` into `prompts/<role>/<task>.md`; `prompts.dir` config;
    record prompt version in manifest; `dr prompts list|show`.
-9. **Cross-page embedding batches + caching** — raise `EMBED_TOKEN_BUDGET` in
+8. **Cross-page embedding batches + caching** — raise `EMBED_TOKEN_BUDGET` in
    `phases/p4_digest.py` (currently 1500), add embedding/prompt/fetch caches.
-10. **`dr serve` API + webhooks** — reuse FastAPI app in `web.py`; add `POST /runs`,
+9. **`dr serve` API + webhooks** — reuse FastAPI app in `web.py`; add `POST /runs`,
     `GET /runs/{id}`, `GET /runs/{id}/report`; queue > 1 run in UI worker.
-11. **Security tests** — SSRF (IPv6, metadata IP, DNS rebinding, redirect chains),
+10. **Security tests** — SSRF (IPv6, metadata IP, DNS rebinding, redirect chains),
     size caps, prompt-injection corpus, secret redaction, path traversal.
-12. **Docs site** — MkDocs Material, generated config page (already `docs/config.md`),
+11. **Docs site** — MkDocs Material, generated config page (already `docs/config.md`),
     quickstart, backends, architecture, troubleshooting/error codes.
 
 ### P2 — speed and reach (after P1)
 
-13. Parallel embeddings; benchmark harness `scripts/bench.py` + `dr bench` baseline.
-14. Parallel P4/P5/P6 behind a `concurrent` capability (vLLM/TGI), with deterministic IDs;
+12. Parallel embeddings; benchmark harness `scripts/bench.py` + `dr bench` baseline.
+13. Parallel P4/P5/P6 behind a `concurrent` capability (vLLM/TGI), with deterministic IDs;
     reservations already exist.
-15. Report templates (executive, due-diligence, lit review), citation styles, `dr ask`,
+14. Report templates (executive, due-diligence, lit review), citation styles, `dr ask`,
     local corpus ingestion (`dr ingest`), RSS/arXiv connectors.
-16. UI: settings editor, run comparison, live SSE log, claim filters, interactive graph.
-17. Packaging: PyPI trusted publisher, GHCR image, `CITATION.cff`, launch posts.
+15. UI: settings editor, run comparison, live SSE log, claim filters, interactive graph.
+16. Packaging: PyPI trusted publisher, GHCR image, `CITATION.cff`, launch posts.
 
 ### P3 — deferred
 
@@ -163,7 +161,9 @@ Known baselines (not regressions):
   generated config reference + drift test, README rewrite, CHANGELOG, community/CI/Docker
   scaffolding, Bandit/Pip-Audit clean.
 - Test suite: 115 → 134 passed (2 skipped).
-- Not done: real-model run, GIF/sample artifacts, Docker build check, CI run on GitHub,
+- Verified after pushing: GitHub Actions CI green for `6b25f4f` (all 5 jobs), wheel built
+  and installed in a clean venv, `dr --help` and bundled web assets confirmed.
+- Not done: real-model run, GIF/sample artifacts, Docker build check (Docker not installed),
   fake model server, mypy/ruff full cleanup, PyPI publish, docs site, provider per-role
   abstraction, prompt files, caches. See `MODULES.md` for the full list.
 

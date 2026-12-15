@@ -10,7 +10,7 @@ Last updated: 2026-12-15 (after commits `c0bc52c` and `e18db11`).
 | # | Module | Status | Achieved | Remaining (next) |
 |---|---|---|---|---|
 | M1 | Release hygiene & community files | **DONE** | LICENSE (MIT), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, issue/PR templates, `.gitignore` | — |
-| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix config, release workflow, Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`, pyproject metadata/extras/URLs | Push and watch first CI run; build wheel in clean venv; `docker compose up` smoke test; configure PyPI trusted publisher |
+| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix config; **CI green on GitHub for `6b25f4f`** (Linux 3.11–3.13, Windows 3.12, package build); wheel built and installed in a clean venv (web assets present); release workflow, Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`, pyproject metadata/extras/URLs | Docker CLI was not installed on this machine, so `docker compose up` is untested; configure PyPI trusted publisher; add `py.typed` + coverage badge |
 | M3 | Storage & SQLite safety | **DONE** (core) | Per-thread connections, `busy_timeout=5000`, WAL, close-all, `budget_reservations` table, stress test | `schema_version` + migrations; `dr migrate`; close Store on every CLI path |
 | M4 | Budget gate | **PARTIAL** | Atomic token reservation before dispatch; reservation released on success/failure; `tokens_reserved` in status/UI snapshot; StubStore fallback | Per-phase caps, `max_cost_usd`, stale-reservation cleanup, budget burn-down UI |
 | M5 | Provider / LLM layer | **PARTIAL** | OpenAI-compatible client works with LM Studio/Ollama/vLLM/OpenRouter via `base_url`; `models.backend` hint; `models.api_key_env` bearer auth; LM Studio discovery guarded | Per-role backends + `ChatBackend` protocol + `capabilities()`; move retries/schema fallback into backend; presets for Ollama/vLLM; `context_window` auto-check |
@@ -55,12 +55,15 @@ Last updated: 2026-12-15 (after commits `c0bc52c` and `e18db11`).
   `docker-compose.yml` (`dr` + SearXNG + volume + healthcheck), `run.docker.yaml`.
 - `[project.optional-dependencies]`: `test`, `dev`, `rerank`, `telemetry`, `exports`, `all`.
 
+- ✅ CI run for `6b25f4f` is green: ubuntu 3.11/3.12/3.13, windows 3.12, package build.
+- ✅ `python -m build` succeeds; wheel `deepresearch-0.3.0-py3-none-any.whl` installs in a
+  clean venv, `dr --help` works, and `dr/web/{index.html,app.css,app.js}` are bundled.
+
 **Remaining**
-- [ ] Push and confirm the first CI run is green on GitHub.
-- [ ] `docker compose up --build` locally; verify host model reachability.
-- [ ] `python -m build` in a clean venv; install wheel and run `dr --help`.
+- [ ] `docker compose up --build` on a machine with Docker; verify host model reachability
+      (Docker CLI was absent on this machine).
 - [ ] Configure PyPI trusted publishing (environment `release`) and push a tag.
-- [ ] Add `py.typed` and publish a coverage badge to README.
+- [ ] Add `py.typed`, a coverage badge to README, and optionally Windows 3.11/3.13 jobs.
 
 ---
 
