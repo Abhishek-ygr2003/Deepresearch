@@ -15,6 +15,12 @@ BACKEND_URLS = {
     "ollama": "http://127.0.0.1:11434/v1",
     "vllm": "http://127.0.0.1:8000/v1",
     "openai": "https://api.openai.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+}
+
+# Local presets that have a conventional default model pair.
+BACKEND_MODEL_DEFAULTS = {
+    "ollama": {"model": "qwen3:14b", "embedder": "nomic-embed-text"},
 }
 
 PRESETS: dict[str, dict[str, Any]] = {
@@ -72,6 +78,11 @@ def build_config(
     data = _deep_merge(Config().model_dump(), PRESETS[preset])
     data["models"]["backend"] = backend
     data["models"]["base_url"] = base_url or BACKEND_URLS[backend]
+    defaults = BACKEND_MODEL_DEFAULTS.get(backend, {})
+    if not model and defaults.get("model"):
+        model = defaults["model"]
+    if not embedder and defaults.get("embedder"):
+        embedder = defaults["embedder"]
     if model:
         for role in ("planner", "extractor", "writer", "verifier"):
             data["models"][role] = model

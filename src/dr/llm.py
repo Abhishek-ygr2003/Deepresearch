@@ -1,17 +1,21 @@
-"""LM Studio client: chat, strict json_schema, embeddings, token estimates."""
+"""Model client facade: chat, strict json_schema, embeddings, token estimates.
+
+Provider-specific transport lives in `dr.providers`; this module keeps the stable
+LLM API used by the pipeline (retry policy, budget reservations, truncation salvage).
+"""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
-import os
 import re
 import time
+from contextlib import suppress
 from typing import Any
 
-import httpx
-
 from .config import ModelsCfg
+from .providers import ChatBackend, LLMError, create_backend, resolve_spec
 from .telemetry import span
 
 CHARS_PER_TOKEN = 4.0
@@ -20,12 +24,6 @@ TRANSIENT_DELAYS_S = (3.0, 6.0, 10.0, 15.0)
 
 def est_tokens(text: str) -> int:
     return max(1, int(math.ceil(len(text) / CHARS_PER_TOKEN)))
-
-
-class LLMError(RuntimeError):
-    def __init__(self, message: str, *, retryable: bool = False):
-        super().__init__(message)
-        self.retryable = retryable
 
 
 def _strip_fences(text: str) -> str:
@@ -83,43 +81,83 @@ def extract_json_array_prefix(text: str, key: str) -> dict[str, list[dict[str, A
 
 
 class LLM:
-    def __init__(self, cfg: ModelsCfg, gate: Any | None = None):
+    """Facade over one or more provider backends (one endpoint per configured role)."""
+
+    def __init__(self, cfg: ModelsCfg, gate: Any | None = None, *,
+                 cache: Any | None = None, cache_enabled: bool = True):
         self.cfg = cfg
         self.gate = gate
-        headers = {"Content-Type": "application/json"}
-        api_key = os.environ.get(cfg.api_key_env, "").strip() if cfg.api_key_env else ""
-        self._secret = api_key
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        self._client = httpx.Client(
-            base_url=cfg.base_url.rstrip("/"),
-            timeout=httpx.Timeout(cfg.request_timeout_s, connect=10.0),
-            headers=headers,
+        self.cache = cache if cache_enabled else None
+        self.cache_stats: dict[str, int] = {
+            "llm_hits": 0,
+            "llm_misses": 0,
+            "embedding_hits": 0,
+            "embedding_misses": 0,
+            "embedding_texts_cached": 0,
+            "embedding_texts_requested": 0,
+        }
+        self._backends: dict[tuple[Any, ...], ChatBackend] = {}
+        default = resolve_spec(cfg)
+        self._default = self._backend_for_spec(default)
+        # Kept for compatibility with callers/tests that inspect the default client.
+        self._client = getattr(self._default, "_client", None)
+
+    def cache_report(self) -> dict[str, int]:
+        return dict(self.cache_stats)
+
+    @staticmethod
+    def _cache_key(backend: ChatBackend, payload: dict[str, Any]) -> str:
+        material = {
+            "v": 1,
+            "base_url": backend.base_url,
+            "backend": getattr(backend, "backend", backend.name),
+            "payload": payload,
+        }
+        encoded = json.dumps(material, sort_keys=True, ensure_ascii=False, default=str)
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+    def _new_backend(self, spec: Any) -> ChatBackend:
+        return create_backend(
+            spec.name,
+            base_url=spec.base_url,
+            api_key_env=spec.api_key_env,
+            request_timeout_s=self.cfg.request_timeout_s,
+            json_schema=spec.json_schema,
+            context_window=self.cfg.context_window,
         )
 
+    def _backend_for_spec(self, spec: Any) -> ChatBackend:
+        key = (spec.name, spec.base_url, spec.api_key_env, spec.json_schema)
+        backend = self._backends.get(key)
+        if backend is None:
+            backend = self._new_backend(spec)
+            self._backends[key] = backend
+        return backend
+
+    def _backend_for(self, model: str | None) -> ChatBackend:
+        spec = resolve_spec(self.cfg, model=model)
+        return self._backend_for_spec(spec)
+
+    def capabilities(self, model: str | None = None) -> Any:
+        return self._backend_for(model).capabilities(model)
+
     def close(self) -> None:
-        self._client.close()
+        seen: set[int] = set()
+        for backend in self._backends.values():
+            if id(backend) in seen:
+                continue
+            seen.add(id(backend))
+            backend.close()
 
     def _scrub(self, text: object) -> str:
-        """Never let a configured API key leak through a reflected error response."""
-        message = str(text)
-        if self._secret:
-            message = message.replace(self._secret, "[redacted]")
-        return message
+        scrub = getattr(self._default, "_scrub", None)
+        if callable(scrub):
+            return str(scrub(text))
+        return str(text)
 
     # ---------------- discovery ----------------
     def models(self) -> list[str]:
-        try:
-            r = self._client.get("/models")
-            r.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise LLMError(
-                self._scrub(
-                    f"model endpoint not reachable at {self.cfg.base_url} "
-                    f"({self.cfg.backend}): {exc}"
-                )
-            ) from exc
-        return [m.get("id", "") for m in r.json().get("data", [])]
+        return self._default.models()
 
     def has_model(self, name: str) -> bool:
         try:
@@ -128,26 +166,11 @@ class LLM:
             return False
 
     def loaded_context(self, model: str) -> int | None:
-        """The context the model is actually loaded with — not the context it could have."""
-        if self.cfg.backend != "lmstudio":
-            return None
-        base = self.cfg.base_url.rstrip("/")
-        if base.endswith("/v1"):
-            base = base[:-3]
-        try:
-            r = httpx.get(f"{base}/api/v0/models", timeout=5.0)
-            r.raise_for_status()
-            for item in r.json().get("data", []):
-                if item.get("id") == model:
-                    return int(item.get("loaded_context_length") or 0) or None
-        except (httpx.HTTPError, ValueError, TypeError):
-            return None
-        return None
+        """The context the model is actually loaded with - not the context it could have."""
+        return self._backend_for(model).loaded_context(model)
 
     def health(self) -> dict[str, Any]:
-        started = time.perf_counter()
-        models = self.models()
-        return {"ok": True, "models": models, "ms": int((time.perf_counter() - started) * 1000)}
+        return self._default.health()
 
     # ---------------- chat ----------------
     def chat(
@@ -164,6 +187,8 @@ class LLM:
         reasoning_effort: str | None = None,
     ) -> dict[str, Any]:
         est_in = sum(est_tokens(m.get("content", "")) for m in messages)
+        backend = self._backend_for(model)
+        caps = backend.capabilities(model)
 
         payload: dict[str, Any] = {
             "model": model,
@@ -175,10 +200,38 @@ class LLM:
         if reasoning_effort is not None:
             payload["reasoning_effort"] = reasoning_effort
         if schema:
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": schema_name, "strict": True, "schema": schema},
-            }
+            if caps.json_schema:
+                payload["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": schema_name, "strict": True, "schema": schema},
+                }
+            else:
+                payload["messages"] = [
+                    *messages,
+                    {
+                        "role": "system",
+                        "content": (
+                            "Return only JSON that validates against this schema, no prose:\n"
+                            + json.dumps(schema)
+                        ),
+                    },
+                ]
+
+        cache_key = None
+        if self.cache is not None:
+            cache_key = self._cache_key(backend, payload)
+            cached = self.cache.cache_get_llm(cache_key)
+            if isinstance(cached, dict) and isinstance(cached.get("text"), str):
+                self.cache_stats["llm_hits"] += 1
+                return {
+                    "text": cached["text"],
+                    "usage": cached.get("usage") or {},
+                    "wall_ms": 0,
+                    "finish": cached.get("finish") or "stop",
+                    "model": cached.get("model") or model,
+                    "cached": True,
+                }
+            self.cache_stats["llm_misses"] += 1
 
         content, usage, finish, wall_ms = "", {}, "", 0
         for _attempt in range(2):
@@ -232,11 +285,15 @@ class LLM:
                 f"{model} returned no content (finish_reason={finish or 'unknown'}, "
                 f"max_tokens={payload['max_tokens']})"
             )
-        return {"text": content, "usage": usage, "wall_ms": wall_ms, "finish": finish,
-                "model": data.get("model", model)}
+        result = {"text": content, "usage": usage, "wall_ms": wall_ms, "finish": finish,
+                  "model": data.get("model", model)}
+        if self.cache is not None and cache_key is not None and finish != "length":
+            with suppress(Exception):  # cache is an optimization, never fatal
+                self.cache.cache_put_llm(cache_key, model, result)
+        return result
 
     def _post_chat_retry(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Retry when LM Studio is reloading a model or briefly returns 5xx."""
+        """Retry when the backend is reloading a model or briefly returns 5xx."""
         for delay in (*TRANSIENT_DELAYS_S, None):
             try:
                 return self._post_chat(payload)
@@ -247,33 +304,8 @@ class LLM:
         raise AssertionError("unreachable")
 
     def _post_chat(self, payload: dict[str, Any]) -> dict[str, Any]:
-        try:
-            r = self._client.post("/chat/completions", json=payload)
-            if r.status_code == 400 and "response_format" in payload:
-                # some local templates reject json_schema: retry once as plain JSON output
-                fallback = dict(payload)
-                fallback.pop("response_format", None)
-                schema = payload["response_format"]["json_schema"]["schema"]
-                fallback["messages"] = [
-                    *payload["messages"],
-                    {"role": "system",
-                     "content": "Return only JSON that validates against this schema, no prose:\n"
-                                + json.dumps(schema)},
-                ]
-                r = self._client.post("/chat/completions", json=fallback)
-            r.raise_for_status()
-            return r.json()
-        except httpx.HTTPStatusError as exc:
-            snippet = self._scrub(exc.response.text[:400])
-            status = exc.response.status_code
-            raise LLMError(
-                f"{status} from LM Studio: {snippet}",
-                retryable=status >= 500 or status == 429,
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise LLMError(
-                self._scrub(f"LM Studio request failed: {exc}"), retryable=True
-            ) from exc
+        backend = self._backend_for(payload.get("model"))
+        return backend.chat(payload)
 
     def structured(
         self,
@@ -323,37 +355,56 @@ class LLM:
         if not texts:
             return []
         model = model or self.cfg.embedder
-        reservation = None
-        if self.gate:
-            reservation = self.gate.check_llm(sum(est_tokens(t) for t in texts), 0, "embed")
-        try:
-            started = time.perf_counter()
+        backend = self._backend_for(model)
+        hashes = [hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+                  for text in texts]
+        cached: dict[str, list[float]] = {}
+        if self.cache is not None:
+            self.cache_stats["embedding_texts_requested"] += len(texts)
+            cached = self.cache.cache_get_embeddings(model, list(dict.fromkeys(hashes)))
+            if cached:
+                self.cache_stats["embedding_hits"] += 1
+                self.cache_stats["embedding_texts_cached"] += sum(
+                    1 for digest in hashes if digest in cached
+                )
+        missing_indices = [i for i, digest in enumerate(hashes) if digest not in cached]
+        if missing_indices:
+            self.cache_stats["embedding_misses"] += 1
+            missing_texts = [texts[i] for i in missing_indices]
+            reservation = None
+            if self.gate:
+                reservation = self.gate.check_llm(
+                    sum(est_tokens(t) for t in missing_texts), 0, "embed"
+                )
             try:
+                started = time.perf_counter()
                 with span("gen_ai.embeddings", {
                     "gen_ai.operation.name": "embeddings",
                     "gen_ai.request.model": model,
-                    "gen_ai.request.batch_size": len(texts),
+                    "gen_ai.request.batch_size": len(missing_texts),
                 }):
-                    r = self._client.post("/embeddings", json={"model": model, "input": texts})
-                    r.raise_for_status()
-            except httpx.HTTPStatusError as exc:
-                raise LLMError(
-                    self._scrub(
-                        f"embeddings {exc.response.status_code}: "
-                        f"{exc.response.text[:300]}"
+                    data = backend.embed(model, missing_texts)
+                wall_ms = int((time.perf_counter() - started) * 1000)
+                usage = data.get("usage") or {}
+                if self.gate:
+                    self.gate.record_llm(
+                        model, int(usage.get("prompt_tokens") or 0), 0, wall_ms, "embed"
                     )
-                ) from exc
-            except httpx.HTTPError as exc:
-                raise LLMError(self._scrub(f"embeddings request failed: {exc}")) from exc
-            wall_ms = int((time.perf_counter() - started) * 1000)
-            data = r.json()
-            usage = data.get("usage") or {}
-            if self.gate:
-                self.gate.record_llm(
-                    model, int(usage.get("prompt_tokens") or 0), 0, wall_ms, "embed"
-                )
-            items = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
-            return [list(map(float, item["embedding"])) for item in items]
-        finally:
-            if self.gate and reservation is not None:
-                self.gate.release(reservation)
+                items = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
+                vectors = [list(map(float, item["embedding"])) for item in items]
+                if len(vectors) != len(missing_texts):
+                    raise LLMError(
+                        f"embeddings returned {len(vectors)} vectors for "
+                        f"{len(missing_texts)} inputs"
+                    )
+                new_items: dict[str, list[float]] = {}
+                for digest, vector in zip((hashes[i] for i in missing_indices), vectors):
+                    cached[digest] = vector
+                    new_items[digest] = vector
+                if self.cache is not None and new_items:
+                    with suppress(Exception):  # cache is best-effort
+                        self.cache.cache_put_embeddings(model, new_items)
+            finally:
+                if self.gate and reservation is not None:
+                    self.gate.release(reservation)
+        return [cached[digest] for digest in hashes]

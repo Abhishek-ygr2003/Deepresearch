@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from ..brief import requested_areas as _requested_areas
 from ..llm import LLMError
+from ..prompting import load_prompt, resolve_prompt
 
 if TYPE_CHECKING:
     from ..pipeline import Ctx
@@ -32,15 +33,7 @@ PLAN_SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM = (
-    "You plan a research run. Break the question into the requested number of "
-    "independently researchable subquestions that together cover the question. For every "
-    "subquestion give "
-    "2 short web search queries (max 12 words each, no quotes, no operators). Prefer queries a "
-    "search engine can answer with a document. If the user lists numbered investigation areas, "
-    "return one subquestion per area in the same order; do not combine or omit areas. Preserve "
-    "explicit forecast and scenario requests. Return only JSON."
-)
+SYSTEM = load_prompt("planner", "plan")
 
 def _fallback(question: str) -> list[dict]:
     year = dt.date.today().year
@@ -72,7 +65,7 @@ def run(ctx: "Ctx") -> None:
     try:
         payload = ctx.llm.structured(
             ctx.cfg.models.planner,
-            SYSTEM,
+            resolve_prompt(ctx.cfg, "planner", "plan", SYSTEM),
             (f"Question: {question}\n"
              f"Deliverable: {ctx.cfg.run.deliverable.kind}, "
              f"{ctx.cfg.run.deliverable.sections} sections, "

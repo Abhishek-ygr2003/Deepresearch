@@ -8,6 +8,7 @@ import sqlite3
 import sys
 from contextlib import closing
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from .budget import Gate
@@ -22,10 +23,10 @@ from .store import Store
 HELP = """\
 dr — local deep research on LM Studio / Ollama / OpenAI-compatible models
 
-  dr init [--backend lmstudio|ollama|vllm|openai] [--preset quick|balanced|deep]
+  dr init [--backend lmstudio|ollama|vllm|openai|openrouter] [--preset quick|balanced|deep]
   dr doctor [--offline]
   dr models [-c run.yaml]
-  dr research -c run.yaml [--project P] [--update] [--question Q] [--set key=value]
+  dr research -c run.yaml [--project P] [--update] [--no-cache] [--question Q] [--set key=value]
   dr resume <run_id>
   dr status [run_id]
   dr inspect <run_id> --pages|--chunks|--claims|--ledger
@@ -34,7 +35,10 @@ dr — local deep research on LM Studio / Ollama / OpenAI-compatible models
   dr promote <claim_id...> [--from P] [--to library]
   dr projects
   dr evaluate <run_id> [--benchmark evals/benchmark.jsonl]
+  dr migrate [-c run.yaml] [--json]
+  dr prompts [--show ROLE] [--task TASK] [--export DIR] [--json]
   dr ui -c run.yaml [--host 127.0.0.1] [--port 8765]
+  dr serve -c run.yaml [--host 127.0.0.1] [--port 8765] [--api-only]
 """
 
 
@@ -77,6 +81,10 @@ def _print_status(run: dict[str, Any], store: Store) -> None:
     print(f"chunks    {counts['chunks']}")
     print(f"tokens    {snap['tokens_in'] + snap['tokens_out']:,} "
           f"({snap['calls']} calls, {snap['tokens_reserved']:,} reserved)")
+    cache = store.cache_stats()
+    if cache["llm_entries"] or cache["embedding_entries"]:
+        print(f"cache     {cache['llm_entries']} chat entries ({cache['llm_hits']} hits), "
+              f"{cache['embedding_entries']} embedding vectors")
     if run["stop_requested"]:
         print("stop      requested (honoured at the next phase boundary)")
 
@@ -98,6 +106,8 @@ def cmd_research(args: argparse.Namespace) -> int:
         cfg.run.project = args.project
     if args.update:
         cfg.run.update = True
+    if getattr(args, "no_cache", False):
+        cfg.cache.enabled = False
     cfg.run.project = slugify(cfg.run.project)
     if args.data_dir:
         cfg.paths.data_dir = args.data_dir
@@ -431,6 +441,110 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_prompts(args: argparse.Namespace) -> int:
+    from .prompting import PROMPT_TASKS, export_prompts, list_prompts, load_prompt
+
+    cfg = load_config(args.config)
+    directory = args.dir if args.dir is not None else cfg.prompts.dir
+    if args.export:
+        written = export_prompts(args.export)
+        print(f"exported {len(written)} prompt file(s) to {args.export}")
+        for path in written:
+            print(f"  {path}")
+        if not written:
+            print("  (existing files were left untouched)")
+        return 0
+    if args.show:
+        role = args.show
+        task = args.task
+        if role not in PROMPT_TASKS:
+            print(f"error: unknown prompt role {role!r}; choose {', '.join(PROMPT_TASKS)}",
+                  file=sys.stderr)
+            return 2
+        task = task or PROMPT_TASKS[role][0]
+        if task not in PROMPT_TASKS[role]:
+            print(f"error: unknown task {task!r} for {role}; choose "
+                  f"{', '.join(PROMPT_TASKS[role])}", file=sys.stderr)
+            return 2
+        try:
+            print(load_prompt(role, task, directory or None))
+        except OSError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    items = list_prompts(directory or None)
+    if args.json:
+        print(json.dumps(items, indent=2))
+        return 0
+    print(f"{'ROLE':10} {'TASK':9} {'CHARS':>6}  SOURCE   PATH")
+    for item in items:
+        print(f"{item['role']:10} {item['task']:9} {item['chars']:>6}  "
+              f"{item['source']:8} {item['path']}")
+    return 0
+
+
+def cmd_migrate(args: argparse.Namespace) -> int:
+    from .store import migrate_database
+
+    paths = [item for item in list_projects(args.data_dir) if item.db.exists()]
+    config_ok = False
+    if args.config:
+        try:
+            load_config(args.config)
+            config_ok = True
+        except Exception as exc:
+            print(f"error: config invalid: {exc}", file=sys.stderr)
+            return 2
+        if not args.json:
+            print(f"config ok: {args.config} (models/roles validated)")
+    results = []
+    changed = 0
+    for item in paths:
+        result = migrate_database(item.db)
+        results.append(result)
+        if result["changed"]:
+            changed += 1
+        if args.json:
+            continue
+        state = "updated" if result["changed"] else "already current"
+        print(f"{item.name}: schema v{result['from']} -> v{result['to']} ({state})")
+        for step in result.get("migrations") or []:
+            print(f"  - {step}")
+    if args.json:
+        print(json.dumps({
+            "config": args.config,
+            "config_ok": config_ok,
+            "checked": len(results),
+            "updated": changed,
+            "databases": results,
+        }, indent=2))
+        return 0
+    if not paths:
+        print("no project databases to migrate")
+        return 0
+    print(f"\n{len(results)} database(s) checked, {changed} updated")
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+    except ImportError:
+        print("error: uvicorn is not installed; run pip install uvicorn", file=sys.stderr)
+        return 2
+    from .web import create_app
+
+    cfg = load_config(args.config)
+    data_dir = args.data_dir or cfg.paths.data_dir
+    app = create_app(data_dir=data_dir, config_path=args.config, api_only=args.api_only)
+    mode = "API" if args.api_only else "API + UI"
+    print(f"DeepResearch {mode}: http://{args.host}:{args.port} "
+          f"(local research data: {data_dir})")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
 def _finish(summary: dict[str, Any]) -> None:
     counts = summary["counts"]
     print()
@@ -455,6 +569,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-q", "--question")
     p.add_argument("--project")
     p.add_argument("--update", action="store_true", help="build on this project's existing corpus")
+    p.add_argument("--no-cache", action="store_true",
+                   help="skip the SQLite response/embedding cache for this run")
     p.add_argument("--set", action="append", default=[], dest="overrides", metavar="KEY=VALUE")
     p.set_defaults(func=cmd_research)
 
@@ -497,6 +613,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     p.set_defaults(func=cmd_ui)
+
+    p = sub.add_parser("serve", help="run the HTTP API (and optional UI) for automation")
+    p.add_argument("-c", "--config", default="run.yaml")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--api-only", action="store_true",
+                   help="serve the JSON API without mounting the dashboard UI")
+    p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("migrate", help="upgrade project databases and validate the config")
+    p.add_argument("-c", "--config", default=None)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_migrate)
+
+    p = sub.add_parser("prompts", help="list, show, or export the prompt files")
+    p.add_argument("-c", "--config", default="run.yaml")
+    p.add_argument("--dir", default=None, help="override prompts.dir")
+    p.add_argument("--show", metavar="ROLE", default=None,
+                   help="print one prompt (use --task TASK, default: first task)")
+    p.add_argument("--task", default=None)
+    p.add_argument("--export", metavar="DIR", default=None,
+                   help="copy packaged prompts into DIR for customization")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_prompts)
 
     p = sub.add_parser("init", help="write a validated run.yaml for a backend and preset")
     p.add_argument("-o", "--output", default="run.yaml")

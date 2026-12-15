@@ -1,4 +1,4 @@
-"""P4 — digest: chunk, embed, chunk-level semantic dedup, upsert to LanceDB."""
+"""P4 - digest: chunk, embed, chunk-level semantic dedup, upsert to LanceDB."""
 
 from __future__ import annotations
 
@@ -12,20 +12,24 @@ from ..tools.fetch import read_clean
 if TYPE_CHECKING:
     from ..pipeline import Ctx
 
-# nomic-embed-text and bge-m3 both cap around 2048 tokens; stay under it per request
-EMBED_TOKEN_BUDGET = 1500
+# Embed requests can carry multiple pieces; batch across pages up to this many tokens.
+# (Individual pieces are ~700 tokens, well under the per-input cap of 2048 for nomic/bge.)
+EMBED_TOKEN_BUDGET = 6000
 SEMANTIC_DUP = 0.95
 
 
-def _batches(pieces: list[str]) -> Iterator[list[str]]:
-    batch: list[str] = []
+def _batch_entries(
+    entries: list[tuple[int, int, str]],
+) -> Iterator[list[tuple[int, int, str]]]:
+    """Group chunk entries from one or more pages under the embed token budget."""
+    batch: list[tuple[int, int, str]] = []
     total = 0
-    for piece in pieces:
-        size = est_tokens(piece)
+    for entry in entries:
+        size = est_tokens(entry[2])
         if batch and total + size > EMBED_TOKEN_BUDGET:
             yield batch
             batch, total = [], 0
-        batch.append(piece)
+        batch.append(entry)
         total += size
     if batch:
         yield batch
@@ -36,7 +40,7 @@ def run(ctx: "Ctx") -> None:
     store = ctx.store
     pages = [p for p in store.run_pages(ctx.run_id).get("fetched", []) if p.get("sha")]
 
-    total_chunks = total_dups = 0
+    prepared: list[tuple[dict, list[str]]] = []
     for page in pages:
         if store.chunks_for_page(page["id"]):
             continue
@@ -45,44 +49,66 @@ def run(ctx: "Ctx") -> None:
             ctx.log(f"  no clean text for {page['url']}")
             continue
         pieces = chunk_text(text, tokens=700, overlap=80)
-        if not pieces:
-            continue
+        if pieces:
+            prepared.append((page, pieces))
 
+    # Embed chunks across page boundaries so small pages share one request.
+    entries: list[tuple[int, int, str]] = []
+    for page_index, (_, pieces) in enumerate(prepared):
+        for piece_index, piece in enumerate(pieces):
+            entries.append((page_index, piece_index, piece))
+    vectors: dict[tuple[int, int], list[float]] = {}
+    for batch in _batch_entries(entries):
+        try:
+            batch_vectors = ctx.llm.embed([piece for _, _, piece in batch])
+        except LLMError as exc:
+            pages_in_batch = sorted({page_index for page_index, _, _ in batch})
+            urls = ", ".join(prepared[i][0]["url"][:60] for i in pages_in_batch[:2])
+            ctx.log(f"  embed failed for {len(batch)} chunks ({urls}): {exc}")
+            batch_vectors = []
+        if len(batch_vectors) != len(batch):
+            ctx.log(
+                f"  embed returned {len(batch_vectors)} vectors for {len(batch)} chunks; "
+                "skipping the incomplete batch"
+            )
+            batch_vectors = []
+        for (page_index, piece_index, _), vector in zip(batch, batch_vectors):
+            vectors[(page_index, piece_index)] = vector
+
+    total_chunks = total_dups = 0
+    for page_index, (page, pieces) in enumerate(prepared):
         stored = 0
         index = len(store.chunks_for_page(page["id"]))
-        for batch in _batches(pieces):
+        rows = []
+        for piece_index, piece in enumerate(pieces):
+            vector = vectors.get((page_index, piece_index))
+            if vector is None:
+                continue
+            similarity, hit = ctx.vstore.max_similarity(vector, k=3)
+            if (hit is not None and similarity >= SEMANTIC_DUP
+                    and int(hit.get("page_id", -1)) != page["id"]):
+                total_dups += 1
+                ctx.log(f"  semantic dup {similarity:.3f}: {piece[:60]!r}")
+                continue
+            chunk_id = store.add_chunk(cfg.run.project, page["id"], index, piece,
+                                       sha_of(piece), est_tokens(piece))
+            index += 1
+            if not chunk_id:
+                continue
+            rows.append({
+                "id": chunk_id,
+                "page_id": page["id"],
+                "project": cfg.run.project,
+                "text": piece,
+                "vector": vector,
+            })
+            stored += 1
+            total_chunks += 1
+        if rows:
             try:
-                vectors = ctx.llm.embed(batch)
-            except LLMError as exc:
-                ctx.log(f"  embed failed on {page['url']}: {exc}")
-                break
-            rows = []
-            for piece, vector in zip(batch, vectors):
-                similarity, hit = ctx.vstore.max_similarity(vector, k=3)
-                if (hit is not None and similarity >= SEMANTIC_DUP
-                        and int(hit.get("page_id", -1)) != page["id"]):
-                    total_dups += 1
-                    ctx.log(f"  semantic dup {similarity:.3f}: {piece[:60]!r}")
-                    continue
-                chunk_id = store.add_chunk(cfg.run.project, page["id"], index, piece,
-                                           sha_of(piece), est_tokens(piece))
-                index += 1
-                if not chunk_id:
-                    continue
-                rows.append({
-                    "id": chunk_id,
-                    "page_id": page["id"],
-                    "project": cfg.run.project,
-                    "text": piece,
-                    "vector": vector,
-                })
-                stored += 1
-                total_chunks += 1
-            if rows:
-                try:
-                    ctx.vstore.add(rows)
-                except Exception as exc:  # vectors index SQLite; they are never the source of truth
-                    ctx.log(f"  vstore add failed ({exc}); chunks kept in SQLite")
+                ctx.vstore.add(rows)
+            except Exception as exc:  # vectors index SQLite; they are never the source of truth
+                ctx.log(f"  vstore add failed ({exc}); chunks kept in SQLite")
 
         ctx.log(f"  {stored} chunks <- {page['url'][:80]}")
 

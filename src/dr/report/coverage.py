@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from ..brief import parse_brief
 from ..claims import claim_stats
 from ..graph import build as build_graph, export_graphml, export_svg, top_hubs
+from ..prompting import prompt_info
 
 if TYPE_CHECKING:
     from ..pipeline import Ctx
@@ -208,6 +209,12 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
         "started_at": ctx.run["created_at"],
         "search_backend": ctx.search.backend(),
         "models": ctx.cfg.models.model_dump(),
+        "prompts": prompt_info(ctx.cfg.prompts.dir or None),
+        "cache": (
+            ctx.llm.cache_report()
+            if hasattr(ctx.llm, "cache_report")
+            else {}
+        ),
         "budget": gate,
         "claims": claims_info,
         "graph": graph_info,

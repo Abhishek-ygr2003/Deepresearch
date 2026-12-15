@@ -316,6 +316,12 @@ def test_golden_pipeline_produces_cited_verified_report_and_resumes(tmp_path, mo
                 encoding="utf-8"
             )
         assert "sk-golden-secret-do-not-leak" not in run["config_json"]
+        assert set(manifest["prompts"]) == {
+            "planner.plan", "extractor.claims", "verifier.verify",
+            "writer.section", "writer.continue",
+        }
+        assert manifest["prompts"]["extractor.claims"]["source"] == "package"
+        assert manifest["cache"]["llm_misses"] >= 1
         assert "sk-golden-secret-do-not-leak" not in json.dumps(store.events(run_id))
         assert model_server.requests, "expected real HTTP model calls"
         assert all(

@@ -57,9 +57,11 @@ silently ignored. Override any key from the CLI with `--set key=value`, for exam
 | `models.base_url` | `str` | `"http://127.0.0.1:1234/v1"` | OpenAI-compatible endpoint. LM Studio, Ollama, vLLM and OpenRouter work. |
 | `models.backend` | `str` | `"openai"` | Backend hint for diagnostics and presets: openai, lmstudio, ollama, vllm. |
 | `models.api_key_env` | `str` | `""` | Environment variable holding an API key. Never put keys in YAML. |
+| `models.json_schema` | `bool` | `true` | Send response_format json_schema; set false to pass the schema as an instruction. |
 | `models.context_window` | `int` | `16384` | Context window the models are loaded with. |
 | `models.temperature` | `float` | `0.2` | Default sampling temperature for chat calls. |
 | `models.request_timeout_s` | `float` | `300` | Per-request timeout for model calls, in seconds. |
+| `models.role_overrides` | `dict[str, dr.config.RoleEndpoint]` | `{}` | Per-role endpoint overrides, usually written inline as a role mapping. |
 
 ## `search`
 
@@ -69,6 +71,24 @@ silently ignored. Override any key from the CLI with `--set key=value`, for exam
 | `search.searxng_url` | `str` | `"http://127.0.0.1:8080"` | Base URL of a SearXNG instance. |
 | `search.results_per_query` | `int` | `8` | Results requested per query. |
 | `search.timeout_s` | `float` | `20` | Search request timeout in seconds. |
+
+## `prompts`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `prompts.dir` | `str` | `""` | Directory of prompt overrides laid out as <role>/<task>.md; empty uses the packaged prompts. Create a starter with `dr prompts --export prompts`. |
+
+## `cache`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `cache.enabled` | `bool` | `true` | Reuse identical chat responses and embeddings from the project SQLite cache. Disable for a clean benchmark run. |
+
+## `webhooks`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `webhooks.urls` | `list[str]` | `[]` | Best-effort POST targets for run.finished JSON events when runs are started through the web API/UI. Empty disables webhooks. |
 
 ## `paths`
 

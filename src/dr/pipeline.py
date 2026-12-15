@@ -133,7 +133,7 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
     manifest = json.loads(run.get("manifest_json") or "{}")
     manifest["execution_started_at"] = started.isoformat()
     store.set_run(run_id, manifest_json=json.dumps(manifest))
-    llm = LLM(cfg.models, gate)
+    llm = LLM(cfg.models, gate, cache=store, cache_enabled=cfg.cache.enabled)
     search = Search(cfg.search)
     reranker = CrossEncoderReranker(cfg.models.reranker) if cfg.models.reranker else None
     try:

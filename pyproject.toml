@@ -52,6 +52,7 @@ dev = [
     "bandit>=1.7",
     "pip-audit>=2.7",
 ]
+docs = ["mkdocs-material>=9.5"]
 rerank = ["sentence-transformers>=3"]
 telemetry = [
     "opentelemetry-api>=1.28",
@@ -86,7 +87,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-dr = ["web/*.html", "web/*.css", "web/*.js"]
+dr = ["web/*.html", "web/*.css", "web/*.js", "prompts/*/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

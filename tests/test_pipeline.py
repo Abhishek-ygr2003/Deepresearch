@@ -1,4 +1,4 @@
-import json
+﻿import json
 
 from dr.config import load_config
 from dr.pipeline import execute
@@ -40,7 +40,7 @@ def test_pipeline_persists_phase_lifecycle_and_closes_llm(tmp_path, monkeypatch)
         run_id = store.new_run("project", cfg.run.question, cfg.model_dump())
         fake_llm = FakeLLM(cfg, None)
 
-        monkeypatch.setattr("dr.pipeline.LLM", lambda *args: fake_llm)
+        monkeypatch.setattr("dr.pipeline.LLM", lambda *args, **kwargs: fake_llm)
         monkeypatch.setattr("dr.pipeline.VStore", FakeVStore)
         monkeypatch.setattr("dr.pipeline.Search", FakeSearch)
         monkeypatch.setattr("dr.pipeline.PHASES", ("p0",))
@@ -90,7 +90,7 @@ def test_resume_from_synthesis_rechecks_unverified_claims(tmp_path, monkeypatch)
         store.conn.commit()
         calls = []
 
-        monkeypatch.setattr("dr.pipeline.LLM", lambda *args: FakeLLM(cfg, None))
+        monkeypatch.setattr("dr.pipeline.LLM", lambda *args, **kwargs: FakeLLM(cfg, None))
         monkeypatch.setattr("dr.pipeline.VStore", FakeVStore)
         monkeypatch.setattr("dr.pipeline.Search", FakeSearch)
         monkeypatch.setattr("dr.pipeline.PHASES", ("p4", "p5", "p6"))

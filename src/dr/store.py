@@ -169,7 +169,26 @@ CREATE TABLE IF NOT EXISTS budget_reservations (
 );
 
 CREATE INDEX IF NOT EXISTS budget_reservations_run ON budget_reservations(run_id);
+
+-- Caches: repeated runs with the same prompts/models reuse responses and vectors.
+CREATE TABLE IF NOT EXISTS llm_cache (
+  key TEXT PRIMARY KEY,
+  model TEXT,
+  response_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS embedding_cache (
+  model TEXT NOT NULL,
+  text_sha TEXT NOT NULL,
+  vector_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (model, text_sha)
+);
 """
+
+SCHEMA_VERSION = 2
 
 
 def now() -> str:
@@ -191,11 +210,24 @@ class Store:
         self._local = threading.local()
         self._connections: list[sqlite3.Connection] = []
         self._connections_lock = threading.Lock()
+        self.migrations_applied: list[str] = []
         conn = self.conn  # creates this thread's connection and applies pragmas
+        before = int(conn.execute("PRAGMA user_version").fetchone()[0])
         with closing(conn.cursor()) as cur:
             cur.executescript(SCHEMA)
-        self._migrate()
-        conn.commit()
+        if before < SCHEMA_VERSION:
+            if before == 0:
+                self.migrations_applied.append("legacy schema -> v2 (columns, indexes, caches)")
+            else:
+                self.migrations_applied.append(f"schema v{before} -> v{SCHEMA_VERSION}")
+            self._migrate()
+            conn.execute(f"PRAGMA user_version = {int(SCHEMA_VERSION)}")
+            conn.commit()
+        self._version = SCHEMA_VERSION
+
+    @property
+    def schema_version(self) -> int:
+        return self._version
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -256,6 +288,72 @@ class Store:
             except sqlite3.Error:
                 pass
         self._local = threading.local()
+
+    # ---------------- caches ----------------
+    def cache_get_llm(self, key: str) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            "SELECT response_json FROM llm_cache WHERE key = ?", (key,)
+        ).fetchone()
+        if not row:
+            return None
+        self.conn.execute("UPDATE llm_cache SET hits = hits + 1 WHERE key = ?", (key,))
+        try:
+            data = json.loads(row["response_json"])
+        except (TypeError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def cache_put_llm(self, key: str, model: str, response: dict[str, Any]) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO llm_cache (key, model, response_json, created_at, hits)"
+            " VALUES (?, ?, ?, ?, 0)",
+            (key, model, json.dumps(response), now()),
+        )
+
+    def cache_get_embeddings(self, model: str, hashes: list[str]) -> dict[str, list[float]]:
+        if not hashes:
+            return {}
+        found: dict[str, list[float]] = {}
+        # Keep the parameter count well below SQLite's variable limit.
+        for start in range(0, len(hashes), 200):
+            chunk = hashes[start:start + 200]
+            marks = ",".join("?" * len(chunk))
+            rows = self.conn.execute(
+                # marks is a string of "?" placeholders; hashes are bound values.
+                f"SELECT text_sha, vector_json FROM embedding_cache"
+                f" WHERE model = ? AND text_sha IN ({marks})",  # nosec B608
+                [model, *chunk],
+            ).fetchall()
+            for row in rows:
+                try:
+                    vector = json.loads(row["vector_json"])
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(vector, list):
+                    found[row["text_sha"]] = [float(x) for x in vector]
+        return found
+
+    def cache_put_embeddings(self, model: str, items: dict[str, list[float]]) -> None:
+        if not items:
+            return
+        ts = now()
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO embedding_cache"
+            " (model, text_sha, vector_json, created_at) VALUES (?, ?, ?, ?)",
+            [(model, sha, json.dumps(vector), ts) for sha, vector in items.items()],
+        )
+
+    def cache_stats(self) -> dict[str, int]:
+        llm = self.conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(hits), 0) FROM llm_cache"
+        ).fetchone()
+        emb = self.conn.execute("SELECT COUNT(*) FROM embedding_cache").fetchone()
+        return {
+            "llm_entries": int(llm[0] or 0),
+            "llm_hits": int(llm[1] or 0),
+            "embedding_entries": int(emb[0] or 0),
+        }
+
 
     @staticmethod
     def now() -> str:
@@ -584,3 +682,34 @@ class Store:
                 "SELECT * FROM budget_ledger WHERE run_id = ? ORDER BY id", (run_id,)
             ).fetchall()
         return [dict(r) for r in rows]
+
+def database_schema_version(db_path: str | Path) -> int:
+    path = Path(db_path)
+    if not path.exists():
+        return 0
+    with closing(sqlite3.connect(path)) as conn:
+        try:
+            return int(conn.execute("PRAGMA user_version").fetchone()[0])
+        except sqlite3.Error:
+            return 0
+
+
+def migrate_database(db_path: str | Path) -> dict[str, Any]:
+    """Open a project database through Store (idempotent migrations) and report changes."""
+    path = Path(db_path)
+    existed = path.exists()
+    before = database_schema_version(path)
+    store = Store(path)
+    try:
+        after = int(store.conn.execute("PRAGMA user_version").fetchone()[0])
+        applied = list(store.migrations_applied)
+    finally:
+        store.close()
+    return {
+        "path": str(path),
+        "from": before,
+        "to": after,
+        "created": not existed,
+        "changed": before != after,
+        "migrations": applied,
+    }

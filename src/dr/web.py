@@ -8,7 +8,7 @@ import re
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -56,8 +56,26 @@ def _safe_report(paths: ProjectPaths, run_id: str, name: str) -> str:
     return target.read_text(encoding="utf-8")
 
 
+def notify_webhooks(urls: list[str], payload: dict[str, Any]) -> list[tuple[str, bool, str]]:
+    """POST a JSON event to each configured URL. Best-effort; never raises."""
+    import httpx
+
+    results: list[tuple[str, bool, str]] = []
+    for url in urls:
+        try:
+            response = httpx.post(url, json=payload, timeout=5.0)
+            ok = response.status_code < 400
+            detail = f"http {response.status_code}"
+        except Exception as exc:  # noqa: BLE001 - webhooks are notifications only
+            ok = False
+            detail = f"{type(exc).__name__}: {str(exc)[:120]}"
+        results.append((url, ok, detail))
+    return results
+
+
 def create_app(data_dir: str | Path | None = None,
-               config_path: str | Path | None = None) -> FastAPI:
+               config_path: str | Path | None = None,
+               *, api_only: bool = False) -> FastAPI:
     root = Path(data_dir or os.environ.get("DR_DATA_DIR", "data")).resolve()
     config_file = Path(config_path or os.environ.get("DR_CONFIG", "run.yaml"))
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="deepresearch")
@@ -69,12 +87,15 @@ def create_app(data_dir: str | Path | None = None,
         yield
         executor.shutdown(wait=False, cancel_futures=True)
 
-    app = FastAPI(title="DeepResearch", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="DeepResearch", version="0.3.0", lifespan=lifespan)
     app.state.data_dir = root
-    app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+    if not api_only:
+        app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
 
     @app.get("/", include_in_schema=False)
     def home():
+        if api_only:
+            return {"service": "deepresearch", "api": "/docs", "webhooks": "/api/webhooks/test"}
         return FileResponse(WEB_DIR / "index.html")
 
     def reserve(run_id: str) -> None:
@@ -85,11 +106,36 @@ def create_app(data_dir: str | Path | None = None,
 
     def launch_reserved(run_id: str, paths: ProjectPaths, cfg: Config) -> None:
         def worker() -> None:
+            store: Store | None = None
             try:
                 store = Store(paths.db)
-                execute(cfg, paths, run_id, store, log=lambda _: None)
+                summary = execute(cfg, paths, run_id, store, log=lambda _: None)
+                if cfg.webhooks.urls:
+                    payload = {
+                        "event": "run.finished",
+                        "run_id": run_id,
+                        "project": paths.name,
+                        "status": summary.get("status"),
+                        "phase": (store.run(run_id) or {}).get("phase"),
+                        "question": (store.run(run_id) or {}).get("question"),
+                        "report_available": (paths.out / run_id / "report.md").is_file(),
+                    }
+                    for url, ok, detail in notify_webhooks(cfg.webhooks.urls, payload):
+                        store.add_event(
+                            run_id,
+                            "webhook_delivered" if ok else "webhook_failed",
+                            f"{url}: {detail}",
+                            phase="done",
+                            attributes={"url": url, "ok": ok},
+                        )
+            except Exception as exc:  # noqa: BLE001 - worker must release its slot
+                if store is not None:
+                    with suppress(Exception):
+                        store.add_event(
+                            run_id, "worker_failed", f"{type(exc).__name__}: {exc}"
+                        )
             finally:
-                if "store" in locals():
+                if store is not None:
                     store.close()
                 with lock:
                     active.discard(run_id)
@@ -533,6 +579,24 @@ def create_app(data_dir: str | Path | None = None,
             raise HTTPException(status_code=404, detail="This run has no GraphML export")
         return FileResponse(target, media_type="application/xml",
                             filename=f"{run_id}-graph.graphml")
+
+    @app.post("/api/webhooks/test")
+    def test_webhooks() -> dict[str, Any]:
+        try:
+            cfg = load_config(config_file)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not load configuration: {exc}") from exc
+        if not cfg.webhooks.urls:
+            return {"delivered": 0, "results": []}
+        payload = {"event": "webhook.test", "message": "DeepResearch webhook test"}
+        results = notify_webhooks(cfg.webhooks.urls, payload)
+        return {
+            "delivered": sum(1 for _, ok, _ in results if ok),
+            "results": [
+                {"url": url, "ok": ok, "detail": detail}
+                for url, ok, detail in results
+            ],
+        }
 
     @app.post("/api/runs/{run_id}/stop")
     def stop_run(run_id: str) -> dict[str, str]:

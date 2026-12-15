@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class StrictModel(BaseModel):
@@ -90,6 +90,48 @@ class QualityCfg(StrictModel):
     )
 
 
+MODEL_ROLES = ("planner", "extractor", "writer", "verifier", "embedder", "reranker")
+
+
+def _validate_http_url(value: str, *, label: str) -> str:
+    try:
+        parts = urlsplit(value)
+    except ValueError as exc:
+        raise ValueError(f"{label} is not a valid URL") from exc
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"{label} must be an absolute HTTP(S) URL")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError(
+            f"{label} must not embed credentials; set api_key_env instead"
+        )
+    return value
+
+
+class RoleEndpoint(StrictModel):
+    """Optional per-role provider override (`planner: {model, backend, base_url}`)."""
+
+    backend: str | None = Field(
+        None, description="Backend for this role: openai, lmstudio, ollama, vllm, openrouter."
+    )
+    base_url: str | None = Field(
+        None, description="OpenAI-compatible base URL override for this role."
+    )
+    api_key_env: str | None = Field(
+        None, description="Environment variable with the API key for this role."
+    )
+    json_schema: bool | None = Field(
+        None,
+        description="Override whether this role's backend accepts response_format json_schema.",
+    )
+
+    @field_validator("base_url")
+    @classmethod
+    def _no_embedded_credentials(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        return _validate_http_url(value, label="models.base_url")
+
+
 class ModelsCfg(StrictModel):
     planner: str = Field(
         "groot-19b-a3b-261023", description="Model that decomposes the question."
@@ -124,6 +166,10 @@ class ModelsCfg(StrictModel):
         "",
         description="Environment variable holding an API key. Never put keys in YAML.",
     )
+    json_schema: bool = Field(
+        True,
+        description="Send response_format json_schema; set false to pass the schema as an instruction.",
+    )
     context_window: int = Field(
         16384, ge=1024, description="Context window the models are loaded with."
     )
@@ -133,21 +179,55 @@ class ModelsCfg(StrictModel):
     request_timeout_s: float = Field(
         300, gt=0, description="Per-request timeout for model calls, in seconds."
     )
+    role_overrides: dict[str, RoleEndpoint] = Field(
+        default_factory=dict,
+        description="Per-role endpoint overrides, usually written inline as a role mapping.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _expand_role_mappings(cls, data: Any) -> Any:
+        """Accept both flat roles (`planner: model-id`) and `{model, backend, ...}` maps."""
+        if not isinstance(data, dict):
+            return data
+        expanded = dict(data)
+        overrides = dict(expanded.get("role_overrides") or {})
+        allowed = {"model", "backend", "base_url", "api_key_env", "json_schema"}
+        for role in MODEL_ROLES:
+            value = expanded.get(role)
+            if not isinstance(value, dict):
+                continue
+            mapping = dict(value)
+            unknown = sorted(set(mapping) - allowed)
+            if unknown:
+                raise ValueError(
+                    f"models.{role} has unknown option(s): {', '.join(unknown)}"
+                )
+            model = mapping.pop("model", None)
+            if model is not None:
+                expanded[role] = model
+            else:
+                expanded.pop(role, None)
+            if mapping:
+                merged = dict(overrides.get(role) or {})
+                merged.update(mapping)
+                overrides[role] = merged
+        if overrides:
+            expanded["role_overrides"] = overrides
+        return expanded
+
+    @field_validator("role_overrides")
+    @classmethod
+    def _validate_role_names(cls, value: dict[str, RoleEndpoint]) -> dict[str, RoleEndpoint]:
+        unknown = sorted(set(value) - set(MODEL_ROLES))
+        if unknown:
+            raise ValueError(f"unknown model role(s): {', '.join(unknown)}")
+        return value
 
     @field_validator("base_url")
     @classmethod
     def _no_embedded_credentials(cls, value: str) -> str:
-        try:
-            parts = urlsplit(value)
-        except ValueError as exc:
-            raise ValueError("models.base_url is not a valid URL") from exc
-        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
-            raise ValueError("models.base_url must be an absolute HTTP(S) URL")
-        if parts.username is not None or parts.password is not None:
-            raise ValueError(
-                "models.base_url must not embed credentials; set api_key_env instead"
-            )
-        return value
+        return _validate_http_url(value, label="models.base_url")
 
 
 class SearchCfg(StrictModel):
@@ -174,10 +254,54 @@ class SearchCfg(StrictModel):
         return value
 
 
+class PromptsCfg(StrictModel):
+    dir: str = Field(
+        "",
+        description=(
+            "Directory of prompt overrides laid out as <role>/<task>.md; empty uses the "
+            "packaged prompts. Create a starter with `dr prompts --export prompts`."
+        ),
+    )
+
+
+class CacheCfg(StrictModel):
+    enabled: bool = Field(
+        True,
+        description=(
+            "Reuse identical chat responses and embeddings from the project SQLite cache. "
+            "Disable for a clean benchmark run."
+        ),
+    )
+
+
 class PathsCfg(StrictModel):
     data_dir: str = Field(
         "data", description="Root directory for project databases, corpora, and reports."
     )
+
+
+class WebhooksCfg(StrictModel):
+    urls: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Best-effort POST targets for run.finished JSON events when runs are started "
+            "through the web API/UI. Empty disables webhooks."
+        ),
+    )
+
+    @field_validator("urls")
+    @classmethod
+    def _valid_webhook_urls(cls, values: list[str]) -> list[str]:
+        for value in values:
+            try:
+                parts = urlsplit(value)
+            except ValueError as exc:
+                raise ValueError(f"webhooks.urls contains an invalid URL: {value!r}") from exc
+            if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+                raise ValueError("webhooks.urls entries must be absolute HTTP(S) URLs")
+            if parts.username is not None or parts.password is not None:
+                raise ValueError("webhooks.urls must not embed credentials")
+        return values
 
 
 class Config(StrictModel):
@@ -187,6 +311,9 @@ class Config(StrictModel):
     quality: QualityCfg = Field(default_factory=QualityCfg)
     models: ModelsCfg = Field(default_factory=ModelsCfg)
     search: SearchCfg = Field(default_factory=SearchCfg)
+    prompts: PromptsCfg = Field(default_factory=PromptsCfg)
+    cache: CacheCfg = Field(default_factory=CacheCfg)
+    webhooks: WebhooksCfg = Field(default_factory=WebhooksCfg)
     paths: PathsCfg = Field(default_factory=PathsCfg)
 
     def dump(self) -> dict[str, Any]:
