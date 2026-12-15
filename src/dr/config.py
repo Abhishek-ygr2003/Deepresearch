@@ -6,9 +6,10 @@ import copy
 import warnings
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class StrictModel(BaseModel):
@@ -133,6 +134,21 @@ class ModelsCfg(StrictModel):
         300, gt=0, description="Per-request timeout for model calls, in seconds."
     )
 
+    @field_validator("base_url")
+    @classmethod
+    def _no_embedded_credentials(cls, value: str) -> str:
+        try:
+            parts = urlsplit(value)
+        except ValueError as exc:
+            raise ValueError("models.base_url is not a valid URL") from exc
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            raise ValueError("models.base_url must be an absolute HTTP(S) URL")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError(
+                "models.base_url must not embed credentials; set api_key_env instead"
+            )
+        return value
+
 
 class SearchCfg(StrictModel):
     backend: str = Field(
@@ -145,6 +161,17 @@ class SearchCfg(StrictModel):
         8, ge=1, le=50, description="Results requested per query."
     )
     timeout_s: float = Field(20, gt=0, description="Search request timeout in seconds.")
+
+    @field_validator("searxng_url")
+    @classmethod
+    def _no_embedded_search_credentials(cls, value: str) -> str:
+        try:
+            parts = urlsplit(value)
+        except ValueError as exc:
+            raise ValueError("search.searxng_url is not a valid URL") from exc
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("search.searxng_url must not embed credentials")
+        return value
 
 
 class PathsCfg(StrictModel):

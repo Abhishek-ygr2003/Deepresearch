@@ -88,6 +88,7 @@ class LLM:
         self.gate = gate
         headers = {"Content-Type": "application/json"}
         api_key = os.environ.get(cfg.api_key_env, "").strip() if cfg.api_key_env else ""
+        self._secret = api_key
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.Client(
@@ -99,6 +100,13 @@ class LLM:
     def close(self) -> None:
         self._client.close()
 
+    def _scrub(self, text: object) -> str:
+        """Never let a configured API key leak through a reflected error response."""
+        message = str(text)
+        if self._secret:
+            message = message.replace(self._secret, "[redacted]")
+        return message
+
     # ---------------- discovery ----------------
     def models(self) -> list[str]:
         try:
@@ -106,8 +114,10 @@ class LLM:
             r.raise_for_status()
         except httpx.HTTPError as exc:
             raise LLMError(
-                f"model endpoint not reachable at {self.cfg.base_url} "
-                f"({self.cfg.backend}): {exc}"
+                self._scrub(
+                    f"model endpoint not reachable at {self.cfg.base_url} "
+                    f"({self.cfg.backend}): {exc}"
+                )
             ) from exc
         return [m.get("id", "") for m in r.json().get("data", [])]
 
@@ -254,14 +264,16 @@ class LLM:
             r.raise_for_status()
             return r.json()
         except httpx.HTTPStatusError as exc:
-            snippet = exc.response.text[:400]
+            snippet = self._scrub(exc.response.text[:400])
             status = exc.response.status_code
             raise LLMError(
                 f"{status} from LM Studio: {snippet}",
                 retryable=status >= 500 or status == 429,
             ) from exc
         except httpx.HTTPError as exc:
-            raise LLMError(f"LM Studio request failed: {exc}", retryable=True) from exc
+            raise LLMError(
+                self._scrub(f"LM Studio request failed: {exc}"), retryable=True
+            ) from exc
 
     def structured(
         self,
@@ -311,25 +323,37 @@ class LLM:
         if not texts:
             return []
         model = model or self.cfg.embedder
+        reservation = None
         if self.gate:
-            self.gate.check_llm(sum(est_tokens(t) for t in texts), 0, "embed")
-        started = time.perf_counter()
+            reservation = self.gate.check_llm(sum(est_tokens(t) for t in texts), 0, "embed")
         try:
-            with span("gen_ai.embeddings", {
-                "gen_ai.operation.name": "embeddings",
-                "gen_ai.request.model": model,
-                "gen_ai.request.batch_size": len(texts),
-            }):
-                r = self._client.post("/embeddings", json={"model": model, "input": texts})
-                r.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise LLMError(f"embeddings {exc.response.status_code}: {exc.response.text[:300]}") from exc
-        except httpx.HTTPError as exc:
-            raise LLMError(f"embeddings request failed: {exc}") from exc
-        wall_ms = int((time.perf_counter() - started) * 1000)
-        data = r.json()
-        usage = data.get("usage") or {}
-        if self.gate:
-            self.gate.record_llm(model, int(usage.get("prompt_tokens") or 0), 0, wall_ms, "embed")
-        items = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
-        return [list(map(float, item["embedding"])) for item in items]
+            started = time.perf_counter()
+            try:
+                with span("gen_ai.embeddings", {
+                    "gen_ai.operation.name": "embeddings",
+                    "gen_ai.request.model": model,
+                    "gen_ai.request.batch_size": len(texts),
+                }):
+                    r = self._client.post("/embeddings", json={"model": model, "input": texts})
+                    r.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                raise LLMError(
+                    self._scrub(
+                        f"embeddings {exc.response.status_code}: "
+                        f"{exc.response.text[:300]}"
+                    )
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise LLMError(self._scrub(f"embeddings request failed: {exc}")) from exc
+            wall_ms = int((time.perf_counter() - started) * 1000)
+            data = r.json()
+            usage = data.get("usage") or {}
+            if self.gate:
+                self.gate.record_llm(
+                    model, int(usage.get("prompt_tokens") or 0), 0, wall_ms, "embed"
+                )
+            items = sorted(data.get("data", []), key=lambda d: d.get("index", 0))
+            return [list(map(float, item["embedding"])) for item in items]
+        finally:
+            if self.gate and reservation is not None:
+                self.gate.release(reservation)

@@ -192,7 +192,11 @@ def cmd_promote(args: argparse.Namespace) -> int:
     if not args.claim_ids:
         print("error: pass one or more claim ids", file=sys.stderr)
         return 2
-    ids = [int(x) for x in args.claim_ids]
+    try:
+        ids = [int(x) for x in args.claim_ids]
+    except ValueError:
+        print("error: claim ids must be integers", file=sys.stderr)
+        return 2
     marks = ",".join("?" * len(ids))
     found: list[tuple[str, dict[str, Any]]] = []
     for paths in list_projects(args.data_dir):
