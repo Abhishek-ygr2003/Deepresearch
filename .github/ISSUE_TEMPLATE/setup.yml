@@ -1,0 +1,29 @@
+---
+name: Setup help
+about: The model, search backend, or install is not working
+title: "[setup] "
+labels: question
+---
+
+## What are you trying to run?
+
+- [ ] first install
+- [ ] model endpoint
+- [ ] SearXNG
+- [ ] Docker
+- [ ] other
+
+## Environment
+
+- OS:
+- Python:
+- Backend and model IDs:
+- `dr doctor` output:
+
+```
+paste here (redact paths/keys)
+```
+
+## What you tried
+
+<!-- Commands and their output. -->

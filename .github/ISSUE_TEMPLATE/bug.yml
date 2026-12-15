@@ -1,0 +1,40 @@
+---
+name: Bug report
+about: Something is broken or behaves unexpectedly
+title: "[bug] "
+labels: bug
+---
+
+## What happened
+
+<!-- A clear description of the bug. -->
+
+## Command
+
+```bash
+dr ...
+```
+
+## Expected
+
+## Actual / traceback
+
+```
+paste the full traceback
+```
+
+## Environment
+
+- `dr --version`:
+- Python:
+- OS:
+- Model backend (LM Studio / Ollama / vLLM / other):
+- Search backend (SearXNG / DuckDuckGo):
+
+## Diagnostics
+
+```
+dr doctor
+```
+
+<!-- Redact absolute paths, API keys, and private questions. -->

@@ -9,4 +9,15 @@ src/*.egg-info/
 dist/
 build/
 .coverage
+coverage.xml
 htmlcov/
+.ruff_cache/
+.mypy_cache/
+docs/site/
+site/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example

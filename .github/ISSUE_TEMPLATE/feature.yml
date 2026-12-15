@@ -1,0 +1,23 @@
+---
+name: Feature request
+about: Suggest a capability or configuration option
+title: "[feat] "
+labels: enhancement
+---
+
+## Problem
+
+<!-- What can't you do today? -->
+
+## Proposed solution
+
+## Alternatives considered
+
+## Would this change the config schema?
+
+- [ ] yes (describe the new keys)
+- [ ] no
+
+## Additional context
+
+<!-- Screenshots, links, example inputs. -->
