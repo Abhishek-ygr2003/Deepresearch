@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import TYPE_CHECKING
 
+from ..brief import requested_areas as _requested_areas
 from ..llm import LLMError
 
 if TYPE_CHECKING:
@@ -31,12 +33,14 @@ PLAN_SCHEMA = {
 }
 
 SYSTEM = (
-    "You plan a research run. Break the question into 4-6 subquestions that are each "
-    "independently researchable and together cover the question. For every subquestion give "
+    "You plan a research run. Break the question into the requested number of "
+    "independently researchable subquestions that together cover the question. For every "
+    "subquestion give "
     "2 short web search queries (max 12 words each, no quotes, no operators). Prefer queries a "
-    "search engine can answer with a document. Return only JSON."
+    "search engine can answer with a document. If the user lists numbered investigation areas, "
+    "return one subquestion per area in the same order; do not combine or omit areas. Preserve "
+    "explicit forecast and scenario requests. Return only JSON."
 )
-
 
 def _fallback(question: str) -> list[dict]:
     year = dt.date.today().year
@@ -46,6 +50,13 @@ def _fallback(question: str) -> list[dict]:
     }]
 
 
+def _area_queries(area: str) -> list[str]:
+    words = re.findall(r"[A-Za-z0-9]+", area)
+    first = " ".join(words[:12])
+    second = " ".join(words[:6] + ["India", "official", "data"])
+    return [query for query in dict.fromkeys((first, second)) if query]
+
+
 def run(ctx: "Ctx") -> None:
     existing = ctx.store.subquestions(ctx.run_id)
     if existing:
@@ -53,7 +64,10 @@ def run(ctx: "Ctx") -> None:
         return
 
     question = ctx.cfg.run.question.strip()
+    requested_areas = _requested_areas(question)
     limit = max(1, min(ctx.cfg.budget.max_subquestions, 8))
+    target = max(1, min(ctx.cfg.run.deliverable.sections, limit))
+    target = max(target, min(len(requested_areas), limit))
     plan: list[dict] = []
     try:
         payload = ctx.llm.structured(
@@ -63,6 +77,8 @@ def run(ctx: "Ctx") -> None:
              f"Deliverable: {ctx.cfg.run.deliverable.kind}, "
              f"{ctx.cfg.run.deliverable.sections} sections, "
              f"audience {ctx.cfg.run.deliverable.audience}.\n"
+             f"Target exactly {target} independently researchable subquestions.\n"
+             f"Requested investigation areas, in order: {requested_areas!r}.\n"
              f"Today: {dt.date.today().isoformat()}.\n"
              f"Return at most {limit} subquestions."),
             PLAN_SCHEMA,
@@ -80,7 +96,21 @@ def run(ctx: "Ctx") -> None:
 
     if not plan:
         plan = _fallback(question)
-    plan = plan[:limit]
+    if requested_areas:
+        areas = requested_areas[:limit]
+        if len(plan) != len(areas):
+            ctx.log(
+                f"  planner returned {len(plan)} subquestions for {len(areas)} explicit areas; "
+                "using the requested areas to preserve coverage"
+            )
+            plan = [{"question": area, "queries": _area_queries(area)} for area in areas]
+        else:
+            plan = [
+                {"question": area, "queries": plan[index]["queries"] or _area_queries(area)}
+                for index, area in enumerate(areas)
+            ]
+    else:
+        plan = plan[:target]
 
     ctx.store.add_subquestions(ctx.run_id, plan)
     for item in plan:

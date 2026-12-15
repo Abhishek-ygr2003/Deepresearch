@@ -83,7 +83,7 @@ _UGC = ("reddit.com", "quora.com", "stackexchange.com", "stackoverflow.com", "x.
 
 
 def tier_of(url: str) -> int:
-    """1 primary · 2 reputable · 3 general · 4 UGC (see run.yaml quality.min_source_tier)."""
+    """1 primary · 2 reputable · 3 general · 4 UGC (see quality.max_source_tier)."""
     host = domain_of(url)
     if not host:
         return 3

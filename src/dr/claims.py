@@ -13,17 +13,19 @@ from typing import TYPE_CHECKING, Any
 from .clean.chunk import est_tokens
 from .clean.triples import key_of, normalize_text
 from .llm import LLMError
+from .vstore import VStoreError
 
 if TYPE_CHECKING:
     from .pipeline import Ctx
 
-BATCH_CHUNKS = 4
-MAX_CLAIMS_PER_CHUNK = 10
+BATCH_CHUNKS = 2
+MAX_CHUNKS_PER_PAGE = 8
+MAX_CLAIMS_PER_CHUNK = 5
+MAX_QUOTE_WORDS = 20
 MIN_QUOTE_CHARS = 15
-# The extractor is a reasoning model: it spends completion tokens thinking before it emits
-# JSON, so a small max_tokens comes back finish_reason=length with the array cut off. Give it
-# room, and keep the input side of the window clear for it (see usable_tokens below).
-MAX_OUTPUT_TOKENS = 4200
+# Groot often uses more than 4,200 completion tokens before finishing extraction. Start at the
+# client's retry ceiling so a truncated reply does not require replaying the same prompt.
+MAX_OUTPUT_TOKENS = 8192
 BATCH_RESERVE_TOKENS = MAX_OUTPUT_TOKENS + 800
 
 CLAIM_SCHEMA: dict[str, Any] = {
@@ -39,10 +41,8 @@ CLAIM_SCHEMA: dict[str, Any] = {
                     "predicate": {"type": "string"},
                     "object": {"type": "string"},
                     "quote": {"type": "string"},
-                    "kind": {"type": "string", "enum": ["fact", "number", "quote", "attribution"]},
-                    "confidence": {"type": "number"},
                 },
-                "required": ["chunk", "subject", "predicate", "object", "quote", "kind", "confidence"],
+                "required": ["chunk", "subject", "predicate", "object", "quote"],
                 "additionalProperties": False,
             },
         }
@@ -54,12 +54,11 @@ CLAIM_SCHEMA: dict[str, Any] = {
 SYSTEM = (
     "You extract atomic factual claims from text. Rules:\n"
     "- One claim = one subject, one predicate, one object. Split compound sentences.\n"
-    "- Most paragraphs contain several facts. Aim for 2-4 claims per chunk; do not skip numbers, "
-    "dates, company names, capacities, costs or timelines.\n"
-    "- `quote` must be copied verbatim from the numbered chunk you attribute it to.\n"
+    "- Aim for 2-3 important claims per chunk, with no more than 5. Prioritize numbers, dates, "
+    "company names, capacities, costs and timelines.\n"
+    "- `quote` must be copied verbatim from the numbered chunk and be 20 words or fewer.\n"
     "- `chunk` is the number in square brackets the sentence came from.\n"
     "- Skip opinions, speculation, questions and marketing.\n"
-    "- `confidence` is your own 0-1 certainty that the quote supports the claim.\n"
     "- Never invent numbers, dates, names or ids. If a chunk holds no claim, emit none for it.\n"
     "Return only JSON."
 )
@@ -126,15 +125,55 @@ def _prompt(page: dict[str, Any], chunks: list[dict[str, Any]]) -> str:
     return "\n\n".join(lines)
 
 
+def _rank_chunk_ids(ctx: "Ctx", page_id: int, chunks: list[dict[str, Any]],
+                    query_vectors: list[list[float]]) -> tuple[set[int], bool]:
+    if len(chunks) <= MAX_CHUNKS_PER_PAGE:
+        return {int(chunk["id"]) for chunk in chunks}, False
+    if not query_vectors:
+        return {int(chunk["id"]) for chunk in chunks[:MAX_CHUNKS_PER_PAGE]}, True
+
+    distances: dict[int, float] = {}
+    try:
+        for vector in query_vectors:
+            for hit in ctx.vstore.search(
+                vector, k=MAX_CHUNKS_PER_PAGE, where=f"page_id = {page_id}"
+            ):
+                chunk_id = int(hit["id"])
+                distance = float(hit.get("_distance", 1.0))
+                distances[chunk_id] = min(distance, distances.get(chunk_id, 1.0))
+    except VStoreError as exc:
+        ctx.log(f"  chunk relevance ranking failed for page {page_id}: {exc}")
+        return {int(chunk["id"]) for chunk in chunks[:MAX_CHUNKS_PER_PAGE]}, True
+
+    ranked = sorted(
+        (chunk for chunk in chunks if int(chunk["id"]) in distances),
+        key=lambda chunk: (distances[int(chunk["id"])], int(chunk["idx"])),
+    )
+    ranking_fallback = len(ranked) < MAX_CHUNKS_PER_PAGE
+    selected = ranked[:MAX_CHUNKS_PER_PAGE]
+    if len(selected) < MAX_CHUNKS_PER_PAGE:
+        selected_ids = {int(chunk["id"]) for chunk in selected}
+        selected.extend(
+            chunk for chunk in chunks
+            if int(chunk["id"]) not in selected_ids
+        )
+        selected = selected[:MAX_CHUNKS_PER_PAGE]
+    if not ranked:
+        ctx.log(f"  no indexed chunks for page {page_id}; using the first "
+                f"{MAX_CHUNKS_PER_PAGE} chunks")
+        return {int(chunk["id"]) for chunk in selected}, True
+    return {int(chunk["id"]) for chunk in selected}, ranking_fallback
+
+
 def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str, int]:
-    """Extract claims for every project page that has chunks but no claims yet."""
+    """Extract claims from every pending source chunk in the project."""
     store = ctx.store
     project = ctx.cfg.run.project
     rows = store.conn.execute(
         "SELECT p.* FROM pages p"
         " WHERE p.project = ? AND p.status = 'fetched'"
-        "   AND EXISTS (SELECT 1 FROM chunks c WHERE c.page_id = p.id)"
-        "   AND NOT EXISTS (SELECT 1 FROM claims cl WHERE cl.source_page = p.id)"
+        "   AND EXISTS (SELECT 1 FROM chunks c WHERE c.page_id = p.id"
+        "               AND c.claim_status = 'pending')"
         " ORDER BY p.id",
         (project,),
     ).fetchall()
@@ -143,9 +182,41 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
         pages = pages[:max_pages]
 
     stats = {"pages": 0, "proposed": 0, "accepted": 0, "quote_rejected": 0,
-             "empty_rejected": 0, "duplicates": 0, "truncated": 0}
+             "empty_rejected": 0, "duplicates": 0, "truncated": 0, "failed_chunks": 0,
+             "skipped_chunks": 0, "ranking_fallback_pages": 0,
+             "batch_chunks": BATCH_CHUNKS,
+             "max_claims_per_chunk": MAX_CLAIMS_PER_CHUNK,
+             "max_quote_words": MAX_QUOTE_WORDS}
     if not pages:
         return stats
+
+    prior_claims = store.conn.execute(
+        "SELECT COUNT(*) FROM claims WHERE run_id = ?", (ctx.run_id,)
+    ).fetchone()[0]
+    prior_complete_chunks = store.conn.execute(
+        "SELECT COUNT(*) FROM chunks WHERE project = ? AND claim_status = 'complete'",
+        (project,),
+    ).fetchone()[0]
+    store.conn.execute(
+        "INSERT INTO notes (run_id, ts, kind, body) VALUES (?,?,?,?)",
+        (ctx.run_id, store.now(), "claims_profile", json.dumps({
+            "batch_chunks": BATCH_CHUNKS,
+            "max_claims_per_chunk": MAX_CLAIMS_PER_CHUNK,
+            "max_quote_words": MAX_QUOTE_WORDS,
+            "prior_claims": int(prior_claims),
+            "prior_complete_chunks": int(prior_complete_chunks),
+        })),
+    )
+    store.conn.commit()
+
+    query_vectors: list[list[float]] = []
+    if any(len(store.chunks_for_page(page["id"])) > MAX_CHUNKS_PER_PAGE for page in pages):
+        subquestions = store.subquestions(ctx.run_id)
+        queries = [item["question"] for item in subquestions] or [ctx.cfg.run.question]
+        try:
+            query_vectors = ctx.llm.embed(queries)
+        except LLMError as exc:
+            ctx.log(f"  chunk relevance embeddings unavailable ({exc}); using source order")
 
     seen = _existing_keys(store, project)
     evidence = _next_evidence_number(store, project)
@@ -159,7 +230,26 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
     ctx.log(f"  extractor context {window} tokens -> {usable} usable per batch")
 
     for page in pages:
-        chunks = store.chunks_for_page(page["id"])
+        all_chunks = store.chunks_for_page(page["id"])
+        pending = [chunk for chunk in all_chunks if chunk["claim_status"] == "pending"]
+        if not pending:
+            continue
+        selected_ids, ranking_fallback = _rank_chunk_ids(
+            ctx, page["id"], all_chunks, query_vectors
+        )
+        if ranking_fallback:
+            stats["ranking_fallback_pages"] += 1
+        skipped = [chunk for chunk in pending if int(chunk["id"]) not in selected_ids]
+        if skipped:
+            store.conn.executemany(
+                "UPDATE chunks SET claim_status = 'skipped', claim_error = ? WHERE id = ?",
+                [("outside the source's relevance-ranked chunk limit", chunk["id"])
+                 for chunk in skipped],
+            )
+            store.conn.commit()
+            stats["skipped_chunks"] += len(skipped)
+            ctx.log(f"  skipped {len(skipped)} low-ranked chunks from {page['url'][:70]}")
+        chunks = [chunk for chunk in pending if int(chunk["id"]) in selected_ids]
         if not chunks:
             continue
         stats["pages"] += 1
@@ -181,6 +271,8 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
                     max_tokens=out_budget,
                     phase="p4",
                     with_meta=True,
+                    retry_on_length=False,
+                    partial_array_key="claims",
                 )
             except LLMError as exc:
                 # a cut-off reply is not a bad page: the batch was too big for the budget
@@ -191,12 +283,18 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
                     ctx.log(f"  batch of {len(batch)} came back unreadable on "
                             f"{page['url'][:40]}; retrying as {mid}+{len(batch) - mid}")
                 else:
+                    store.conn.execute(
+                        "UPDATE chunks SET claim_status = 'failed', claim_error = ? WHERE id = ?",
+                        (str(exc)[:500], batch[0]["id"]),
+                    )
+                    store.conn.commit()
+                    stats["failed_chunks"] += 1
                     ctx.log(f"  extraction failed on {page['url'][:60]}: {exc}")
                 continue
             if meta.get("finish") == "length":
                 stats["truncated"] += 1
                 ctx.log(f"  output hit the {out_budget}-token cap on {page['url'][:40]}; "
-                        f"claims after the cut are lost")
+                        "keeping valid claims and retrying chunks with none")
 
             per_chunk: dict[int, int] = {}
             for raw in payload.get("claims", []):
@@ -219,6 +317,9 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
                 if not (subject and predicate and obj and quote):
                     stats["empty_rejected"] += 1
                     continue
+                if len(quote.split()) > MAX_QUOTE_WORDS:
+                    stats["empty_rejected"] += 1
+                    continue
 
                 chunk = batch[idx]
                 if not quote_in_chunk(quote, chunk["text"]):
@@ -230,17 +331,12 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
                     stats["duplicates"] += 1
                     continue
 
-                try:
-                    confidence = max(0.0, min(1.0, float(raw.get("confidence", 0.6))))
-                except (TypeError, ValueError):
-                    confidence = 0.5
-
                 store.conn.execute(
                     "INSERT INTO claims (project, run_id, subject, predicate, object, quote, kind,"
                     " confidence, source_page, source_chunk, evidence_id, status, contested, created_at)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (project, ctx.run_id, subject, predicate, obj, quote,
-                     raw.get("kind", "fact"), confidence, page["id"], chunk["id"],
+                     "fact", 0.6, page["id"], chunk["id"],
                      f"EV-{evidence:05d}", "reported", 0, store.now()),
                 )
                 evidence += 1
@@ -248,7 +344,39 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
                 per_chunk[idx] = per_chunk.get(idx, 0) + 1
                 stats["accepted"] += 1
 
-        store.conn.commit()
+            if meta.get("finish") == "length":
+                accepted_chunks = [
+                    chunk for idx, chunk in enumerate(batch) if per_chunk.get(idx, 0) > 0
+                ]
+                empty_chunks = [
+                    chunk for idx, chunk in enumerate(batch) if per_chunk.get(idx, 0) == 0
+                ]
+                store.conn.executemany(
+                    "UPDATE chunks SET claim_status = 'complete', claim_error = ? WHERE id = ?",
+                    [("partial claims salvaged from an output-limited response", chunk["id"])
+                     for chunk in accepted_chunks],
+                )
+                if empty_chunks:
+                    if len(empty_chunks) == 1 and len(batch) == 1:
+                        store.conn.execute(
+                            "UPDATE chunks SET claim_status = 'failed', claim_error = ? WHERE id = ?",
+                            ("model output reached token limit without a usable claim",
+                             empty_chunks[0]["id"]),
+                        )
+                        stats["failed_chunks"] += 1
+                    elif len(empty_chunks) > 1:
+                        mid = len(empty_chunks) // 2
+                        queue[:0] = [empty_chunks[:mid], empty_chunks[mid:]]
+                    else:
+                        queue.insert(0, empty_chunks)
+                store.conn.commit()
+            else:
+                store.conn.executemany(
+                    "UPDATE chunks SET claim_status = 'complete', claim_error = NULL WHERE id = ?",
+                    [(chunk["id"],) for chunk in batch],
+                )
+                store.conn.commit()
+
         ctx.log(f"  +{stats['accepted'] - before} claims <- {page['url'][:70]}")
 
     mark_contested(store, project)
@@ -258,7 +386,8 @@ def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str
     )
     store.conn.commit()
     ctx.log(f"  claims: {stats['accepted']} accepted, {stats['quote_rejected']} failed the "
-            f"quote check, {stats['duplicates']} duplicates")
+            f"quote check, {stats['duplicates']} duplicates, {stats['failed_chunks']} chunks failed, "
+            f"{stats['skipped_chunks']} skipped")
     return stats
 
 
@@ -290,4 +419,17 @@ def claim_stats(store, project: str) -> dict[str, int]:
     pages = store.conn.execute(
         "SELECT COUNT(DISTINCT source_page) FROM claims WHERE project = ?", (project,)
     ).fetchone()[0]
-    return {"claims": int(row["total"]), "contested": int(row["contested"]), "pages_with_claims": int(pages)}
+    statuses = {r["status"]: int(r["n"]) for r in store.conn.execute(
+        "SELECT COALESCE(status, 'reported') AS status, COUNT(*) AS n FROM claims"
+        " WHERE project = ? GROUP BY COALESCE(status, 'reported')", (project,)
+    ).fetchall()}
+    return {
+        "claims": int(row["total"]),
+        "contested": int(row["contested"]),
+        "pages_with_claims": int(pages),
+        "verified": statuses.get("verified", 0),
+        "partial": statuses.get("partial", 0),
+        "unsupported": statuses.get("unsupported", 0),
+        "contradicted": statuses.get("contradicted", 0),
+        "unverified": statuses.get("reported", 0),
+    }

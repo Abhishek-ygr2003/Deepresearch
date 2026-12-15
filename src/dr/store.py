@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import uuid
 from contextlib import closing
 from datetime import datetime, timezone
@@ -70,8 +71,21 @@ CREATE TABLE IF NOT EXISTS run_pages (
   page_id INTEGER NOT NULL,
   state TEXT NOT NULL,                       -- candidate | fetched | duplicate | rejected | known
   reason TEXT,
+  rank INTEGER,
   PRIMARY KEY (run_id, page_id)
 );
+
+CREATE TABLE IF NOT EXISTS run_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  phase TEXT,
+  message TEXT NOT NULL,
+  duration_ms INTEGER DEFAULT 0,
+  attributes_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS run_events_run_id ON run_events(run_id, id);
 
 CREATE TABLE IF NOT EXISTS chunks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,6 +96,8 @@ CREATE TABLE IF NOT EXISTS chunks (
   sha TEXT,
   tokens INTEGER DEFAULT 0,
   created_at TEXT,
+  claim_status TEXT NOT NULL DEFAULT 'pending',
+  claim_error TEXT,
   UNIQUE (page_id, idx)
 );
 
@@ -96,6 +112,8 @@ CREATE TABLE IF NOT EXISTS claims (
   evidence_id TEXT,
   status TEXT DEFAULT 'reported',
   contested INTEGER DEFAULT 0,
+  verify_note TEXT,
+  verified_at TEXT,
   created_at TEXT
 );
 
@@ -138,6 +156,19 @@ CREATE TABLE IF NOT EXISTS notes (
   kind TEXT,
   body TEXT
 );
+
+-- In-flight token estimates. A call inserts a row before dispatch and deletes it when
+-- the real ledger row is written, so concurrent callers cannot both pass the same cap.
+CREATE TABLE IF NOT EXISTS budget_reservations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  phase TEXT,
+  est_in INTEGER NOT NULL DEFAULT 0,
+  est_out INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS budget_reservations_run ON budget_reservations(run_id);
 """
 
 
@@ -146,20 +177,85 @@ def now() -> str:
 
 
 class Store:
+    """SQLite state with one connection per thread.
+
+    A single shared connection with ``check_same_thread=False`` works only while one thread
+    writes at a time. Parallel phases (search, claims, verification) need a connection per
+    thread plus a busy timeout; SQLite still serialises writers, but callers queue instead
+    of raising ``database is locked``.
+    """
+
     def __init__(self, db_path: str | Path):
         self.path = Path(db_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.path, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA synchronous=NORMAL")
-        self.conn.execute("PRAGMA foreign_keys=ON")
-        with closing(self.conn.cursor()) as cur:
+        self._local = threading.local()
+        self._connections: list[sqlite3.Connection] = []
+        self._connections_lock = threading.Lock()
+        conn = self.conn  # creates this thread's connection and applies pragmas
+        with closing(conn.cursor()) as cur:
             cur.executescript(SCHEMA)
-        self.conn.commit()
+        self._migrate()
+        conn.commit()
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        """The calling thread's connection, created lazily."""
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            self._local.conn = conn
+            with self._connections_lock:
+                self._connections.append(conn)
+        return conn
+
+
+    def _migrate(self) -> None:
+        """Add columns that a project DB created by an earlier milestone does not have."""
+        cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(claims)")}
+        for name, ddl in (("verify_note", "TEXT"), ("verified_at", "TEXT")):
+            if name not in cols:
+                self.conn.execute(f"ALTER TABLE claims ADD COLUMN {name} {ddl}")
+        page_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(run_pages)")}
+        if "rank" not in page_cols:
+            self.conn.execute("ALTER TABLE run_pages ADD COLUMN rank INTEGER")
+        chunk_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(chunks)")}
+        added_claim_status = "claim_status" not in chunk_cols
+        if added_claim_status:
+            self.conn.execute(
+                "ALTER TABLE chunks ADD COLUMN claim_status TEXT NOT NULL DEFAULT 'pending'"
+            )
+        if "claim_error" not in chunk_cols:
+            self.conn.execute("ALTER TABLE chunks ADD COLUMN claim_error TEXT")
+        if added_claim_status:
+            self.conn.execute(
+                "UPDATE chunks SET claim_status = 'complete' WHERE"
+                " EXISTS (SELECT 1 FROM claims WHERE claims.source_chunk = chunks.id)"
+                " OR page_id IN ("
+                " SELECT p.id FROM pages p JOIN run_events e"
+                " ON e.kind = 'log' AND e.phase = 'p4'"
+                " AND instr(e.message, 'claims <- ' || substr(p.url, 1, 70)) > 0"
+                ")"
+            )
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS chunks_project_claim_status"
+            " ON chunks(project, claim_status)"
+        )
 
     def close(self) -> None:
-        self.conn.close()
+        """Close every connection this store opened, on any thread."""
+        with self._connections_lock:
+            connections, self._connections = self._connections, []
+        for conn in connections:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        self._local = threading.local()
 
     @staticmethod
     def now() -> str:
@@ -196,7 +292,8 @@ class Store:
             return
         fields["updated_at"] = now()
         cols = ", ".join(f"{k} = ?" for k in fields)
-        self.conn.execute(f"UPDATE runs SET {cols} WHERE run_id = ?", (*fields.values(), run_id))
+        # Column names come from internal keyword argument names; values are parameterized.
+        self.conn.execute(f"UPDATE runs SET {cols} WHERE run_id = ?", (*fields.values(), run_id))  # nosec B608
         self.conn.commit()
 
     def set_phase(self, run_id: str, phase: str) -> None:
@@ -267,16 +364,44 @@ class Store:
         if not fields:
             return
         cols = ", ".join(f"{k} = ?" for k in fields)
-        self.conn.execute(f"UPDATE pages SET {cols} WHERE id = ?", (*fields.values(), page_id))
+        # Column names come from internal keyword argument names; values are parameterized.
+        self.conn.execute(f"UPDATE pages SET {cols} WHERE id = ?", (*fields.values(), page_id))  # nosec B608
         self.conn.commit()
 
-    def link_run_page(self, run_id: str, page_id: int, state: str, reason: str | None = None) -> None:
+    def link_run_page(self, run_id: str, page_id: int, state: str, reason: str | None = None,
+                      rank: int | None = None) -> None:
         self.conn.execute(
-            "INSERT INTO run_pages (run_id, page_id, state, reason) VALUES (?,?,?,?)"
-            " ON CONFLICT(run_id, page_id) DO UPDATE SET state = excluded.state, reason = excluded.reason",
-            (run_id, page_id, state, reason),
+            "INSERT INTO run_pages (run_id, page_id, state, reason, rank) VALUES (?,?,?,?,?)"
+            " ON CONFLICT(run_id, page_id) DO UPDATE SET state = excluded.state,"
+            " reason = excluded.reason, rank = CASE WHEN run_pages.rank IS NULL THEN excluded.rank"
+            " WHEN excluded.rank IS NULL THEN run_pages.rank"
+            " ELSE MIN(run_pages.rank, excluded.rank) END",
+            (run_id, page_id, state, reason, rank),
         )
         self.conn.commit()
+
+    def add_event(self, run_id: str, kind: str, message: str, *, phase: str | None = None,
+                  duration_ms: int = 0, attributes: dict[str, Any] | None = None) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO run_events (run_id, ts, kind, phase, message, duration_ms, attributes_json)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (run_id, now(), kind, phase, message, duration_ms,
+             json.dumps(attributes or {}, default=str)),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def events(self, run_id: str, *, after: int = 0, limit: int = 200) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM run_events WHERE run_id = ? AND id > ? ORDER BY id LIMIT ?",
+            (run_id, after, max(1, min(limit, 1000))),
+        ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["attributes"] = json.loads(item.pop("attributes_json") or "{}")
+            out.append(item)
+        return out
 
     def candidates(self, run_id: str, limit: int | None = None) -> list[dict[str, Any]]:
         sql = (
@@ -290,7 +415,7 @@ class Store:
 
     def run_pages(self, run_id: str) -> dict[str, list[dict[str, Any]]]:
         rows = self.conn.execute(
-            "SELECT p.*, rp.state AS run_state, rp.reason AS run_reason"
+            "SELECT p.*, rp.state AS run_state, rp.reason AS run_reason, rp.rank AS rank"
             " FROM run_pages rp JOIN pages p ON p.id = rp.page_id WHERE rp.run_id = ?",
             (run_id,),
         ).fetchall()
@@ -308,10 +433,11 @@ class Store:
     def project_pages(self, project: str, statuses: Iterable[str] | None = None) -> list[dict[str, Any]]:
         sql = "SELECT * FROM pages WHERE project = ?"
         args: list[Any] = [project]
-        if statuses:
-            marks = ",".join("?" * len(list(statuses)))
+        status_list = list(statuses) if statuses is not None else []
+        if status_list:
+            marks = ",".join("?" * len(status_list))
             sql += f" AND status IN ({marks})"
-            args.extend(statuses)
+            args.extend(status_list)
         return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
 
     def hashes(self, project: str) -> list[tuple[int, int]]:
@@ -361,6 +487,58 @@ class Store:
         return {"in": int(row["tin"]), "out": int(row["tout"]), "wall_ms": int(row["wall"]),
                 "calls": int(row["calls"])}
 
+    # ---------------- budget reservations ----------------
+    def reserve_tokens(self, run_id: str, est_in: int, est_out: int, phase: str,
+                       cap: int) -> int | None:
+        """Atomically reserve an estimated call cost.
+
+        Returns the reservation id, or ``None`` when spent + reserved + this estimate would
+        exceed ``cap``. ``BEGIN IMMEDIATE`` takes the write lock before the read, so two
+        threads cannot both observe the same headroom.
+        """
+        conn = self.conn
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            spent = conn.execute(
+                "SELECT COALESCE(SUM(in_tokens + out_tokens), 0)"
+                " FROM budget_ledger WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()[0]
+            reserved = conn.execute(
+                "SELECT COALESCE(SUM(est_in + est_out), 0)"
+                " FROM budget_reservations WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()[0]
+            if int(spent) + int(reserved) + est_in + est_out > cap:
+                conn.rollback()
+                return None
+            cur = conn.execute(
+                "INSERT INTO budget_reservations (run_id, phase, est_in, est_out, created_at)"
+                " VALUES (?,?,?,?,?)",
+                (run_id, phase, est_in, est_out, now()),
+            )
+            conn.commit()
+            return int(cur.lastrowid)
+        except sqlite3.Error:
+            conn.rollback()
+            raise
+
+    def release_reservation(self, reservation_id: int | None) -> None:
+        if not reservation_id:
+            return
+        self.conn.execute(
+            "DELETE FROM budget_reservations WHERE id = ?", (reservation_id,)
+        )
+
+    def reserved_tokens(self, run_id: str) -> int:
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(est_in + est_out), 0) FROM budget_reservations"
+            " WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        return int(row[0])
+
+
     # ---------------- reporting ----------------
     def counts(self, run_id: str) -> dict[str, Any]:
         run = self.run(run_id) or {}
@@ -371,12 +549,16 @@ class Store:
             "SELECT COUNT(*) FROM chunks c JOIN run_pages rp ON rp.page_id = c.page_id"
             " WHERE rp.run_id = ? AND rp.state = 'fetched'", (run_id,)
         ).fetchone()[0]
+        verified_claims = self.conn.execute(
+            "SELECT COUNT(*) FROM claims WHERE run_id = ? AND status = 'verified'", (run_id,)
+        ).fetchone()[0]
         return {
             "run_id": run_id,
             "status": run.get("status"),
             "phase": run.get("phase"),
             "pages": by_state,
             "chunks": int(chunks),
+            "claims": int(verified_claims),
             "totals": self.totals(run_id),
         }
 

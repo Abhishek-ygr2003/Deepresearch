@@ -6,7 +6,8 @@ import math
 import re
 from pathlib import Path
 from typing import Any
-from xml.sax.saxutils import escape
+# escape() only serializes text; this module does not parse untrusted XML.
+from xml.sax.saxutils import escape  # nosec B406
 
 _WS = re.compile(r"\s+")
 
@@ -25,7 +26,9 @@ def _ensure_entity(store, project: str, name: str) -> None:
 
 
 def build(store, project: str) -> dict[str, int]:
-    """Idempotent: edges are keyed by (src, dst, rel), weight grows with each claim."""
+    """Rebuild the project's graph projection from its stored claims."""
+    store.conn.execute("DELETE FROM edges WHERE project = ?", (project,))
+    store.conn.execute("DELETE FROM entities WHERE project = ?", (project,))
     claims = [dict(r) for r in store.conn.execute(
         "SELECT id, subject, predicate, object, contested, source_page FROM claims"
         " WHERE project = ? ORDER BY id", (project,)
@@ -104,6 +107,7 @@ def build(store, project: str) -> dict[str, int]:
 def export_graphml(store, project: str, path: str | Path) -> Path:
     nodes = [dict(r) for r in store.conn.execute(
         "SELECT id, name FROM entities WHERE project = ? ORDER BY name", (project,)).fetchall()]
+    node_ids = {node["name"]: f'n{node["id"]}' for node in nodes}
     edges = [dict(r) for r in store.conn.execute(
         "SELECT id, src, dst, rel, weight, valid_from, valid_to FROM edges"
         " WHERE project = ? ORDER BY id", (project,)).fetchall()]
@@ -116,12 +120,17 @@ def export_graphml(store, project: str, path: str | Path) -> Path:
         '  <graph id="claim_graph" edgedefault="directed">',
     ]
     for node in nodes:
-        lines.append(f'    <node id="n{node["id"]}"><data key="label">{escape(node["name"])}</data></node>')
+        lines.append(f'    <node id="{node_ids[node["name"]]}">'
+                     f'<data key="label">{escape(node["name"])}</data></node>')
     for edge in edges:
+        source = node_ids.get(edge["src"])
+        target = node_ids.get(edge["dst"])
+        if source is None or target is None:
+            continue
         attrs = f'<data key="weight">{edge["weight"]}</data>'
         label = escape(str(edge["rel"]))
         lines.append(
-            f'    <edge source="n{edge["src"]}" target="n{edge["dst"]}" id="e{edge["id"]}">'
+            f'    <edge source="{source}" target="{target}" id="e{edge["id"]}">'
             f'<data key="label">{label}</data>{attrs}</edge>'
         )
     lines += ["  </graph>", "</graphml>", ""]

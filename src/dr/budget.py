@@ -28,9 +28,13 @@ class Gate:
     def elapsed_min(self) -> float:
         return (datetime.now(timezone.utc) - self.started_at).total_seconds() / 60.0
 
+    def reserved_tokens(self) -> int:
+        fn = getattr(self.store, "reserved_tokens", None)
+        return int(fn(self.run_id)) if fn is not None else 0
+
     def ratio(self) -> float:
         totals = self.store.totals(self.run_id)
-        used_tokens = totals["in"] + totals["out"]
+        used_tokens = totals["in"] + totals["out"] + self.reserved_tokens()
         parts = [
             self.elapsed_min() / max(self.cfg.wall_clock_min, 1e-6),
             self.store.pages_ingested(self.run_id) / max(self.cfg.max_pages, 1),
@@ -57,6 +61,7 @@ class Gate:
             "pages": self.store.pages_ingested(self.run_id),
             "tokens_in": totals["in"],
             "tokens_out": totals["out"],
+            "tokens_reserved": self.reserved_tokens(),
             "calls": totals["calls"],
             "ratio": round(self.ratio(), 3),
             "level": self.level(),
@@ -71,18 +76,55 @@ class Gate:
     def check_phase(self, phase: str) -> None:
         if self.store.stop_requested(self.run_id):
             raise Stopped("stop requested")
-        if self.ratio() >= 1.0:
-            raise BudgetExceeded(f"budget exhausted before {phase}")
+        if phase in ("p0", "p1", "p2", "p3"):
+            totals = self.store.totals(self.run_id)
+            used_tokens = totals["in"] + totals["out"]
+            if self.elapsed_min() >= self.cfg.wall_clock_min:
+                raise BudgetExceeded(f"wall clock cap reached before {phase}")
+            if used_tokens >= self.cfg.max_tokens:
+                raise BudgetExceeded(f"token cap reached before {phase}")
 
-    def check_llm(self, est_in: int, est_out: int, phase: str) -> None:
-        totals = self.store.totals(self.run_id)
-        projected = totals["in"] + totals["out"] + est_in + est_out
-        if projected > self.cfg.max_tokens:
-            raise BudgetExceeded(
-                f"{phase}: call would reach {projected} tokens (cap {self.cfg.max_tokens})"
-            )
+    def check_llm(self, est_in: int, est_out: int, phase: str) -> int | None:
+        """Reserve an estimated call, or raise before dispatch.
+
+        Returns a reservation id when the store supports atomic reservations; the caller
+        must pass it to :meth:`release` after the call (``LLM.chat`` does this in a
+        ``finally`` block). A store without reservation support falls back to the original
+        read-then-check behaviour, which is correct for a single writer.
+        """
+        if self.store.stop_requested(self.run_id):
+            raise Stopped("stop requested")
+
+        reserve = getattr(self.store, "reserve_tokens", None)
+        reservation: int | None = None
+        if reserve is not None:
+            reservation = reserve(self.run_id, est_in, est_out, phase, self.cfg.max_tokens)
+            if reservation is None:
+                totals = self.store.totals(self.run_id)
+                projected = (totals["in"] + totals["out"] + self.reserved_tokens()
+                             + est_in + est_out)
+                raise BudgetExceeded(
+                    f"{phase}: call would reach {projected} tokens "
+                    f"(cap {self.cfg.max_tokens})"
+                )
+        else:
+            totals = self.store.totals(self.run_id)
+            projected = totals["in"] + totals["out"] + est_in + est_out
+            if projected > self.cfg.max_tokens:
+                raise BudgetExceeded(
+                    f"{phase}: call would reach {projected} tokens (cap {self.cfg.max_tokens})"
+                )
+
         if self.elapsed_min() >= self.cfg.wall_clock_min:
+            self.release(reservation)
             raise BudgetExceeded(f"{phase}: wall clock cap reached")
+        return reservation
+
+    def release(self, reservation_id: int | None) -> None:
+        """Drop an in-flight reservation without recording a ledger row."""
+        fn = getattr(self.store, "release_reservation", None)
+        if fn is not None:
+            fn(reservation_id)
 
     def check_page(self) -> None:
         if self.store.pages_ingested(self.run_id) >= self.cfg.max_pages:

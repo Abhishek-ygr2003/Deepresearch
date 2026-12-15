@@ -30,7 +30,8 @@ class VStore:
         if hasattr(db, "list_tables"):
             try:
                 return list(db.list_tables())
-            except Exception:
+            except Exception:  # nosec B110
+                # fall back to the older LanceDB API
                 pass
         return list(db.table_names())
 
@@ -88,10 +89,13 @@ class VStore:
         table = self._table()
         if table is None or not vector:
             return []
-        query = table.search([float(x) for x in vector]).metric("cosine").limit(k)
-        if where:
-            query = query.where(where, prefilter=True)
-        return query.to_list()
+        try:
+            query = table.search([float(x) for x in vector]).metric("cosine").limit(k)
+            if where:
+                query = query.where(where, prefilter=True)
+            return query.to_list()
+        except Exception as exc:
+            raise VStoreError(f"search failed: {exc}") from exc
 
     def max_similarity(self, vector: list[float], k: int = 3) -> tuple[float, dict[str, Any] | None]:
         hits = self.search(vector, k=k)

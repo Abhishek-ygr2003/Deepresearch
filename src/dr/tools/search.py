@@ -38,6 +38,7 @@ class Result:
     url: str
     snippet: str = ""
     engine: str = ""
+    rerank_score: float | None = None
 
 
 class _DDGParser(HTMLParser):

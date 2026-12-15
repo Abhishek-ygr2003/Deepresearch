@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>DeepResearch · Local research workspace</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="DeepResearch home">
+        <span class="brand-mark">D</span>
+        <span><strong>deepresearch</strong><small>LOCAL RESEARCH WORKSPACE</small></span>
+      </a>
+      <div class="side-section">
+        <div class="section-heading"><span>WORKSPACES</span><span id="project-count">0</span></div>
+        <div id="project-list" class="project-list"></div>
+      </div>
+      <div class="sidebar-foot">
+        <span class="local-indicator"></span>
+        <div><strong>Private by default</strong><small>Models run on your machine</small></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="active-project">Overview</strong></div>
+        <div class="topbar-right">
+          <div class="model-health" id="model-health"><span class="health-dot"></span><span>Checking LM Studio</span></div>
+          <button class="icon-button" id="refresh-button" title="Refresh workspace" aria-label="Refresh workspace">↻</button>
+        </div>
+      </header>
+
+      <section id="workspace-view" class="workspace-view">
+        <div class="welcome-row">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> YOUR RESEARCH, GROUNDED IN EVIDENCE</div>
+            <h1>Research workspace</h1>
+            <p class="lede">Ask a question. Follow the evidence from source to cited finding.</p>
+          </div>
+          <div class="system-card">
+            <span class="system-glyph">◉</span>
+            <div><span class="eyebrow">INFERENCE</span><strong>LM Studio</strong><small>Local models · local data</small></div>
+            <span class="system-state" id="system-state">CHECKING</span>
+          </div>
+        </div>
+
+        <section class="start-card">
+          <div class="start-card-copy">
+            <span class="eyebrow">NEW INVESTIGATION</span>
+            <h2>What do you want to understand?</h2>
+            <p>DeepResearch searches, verifies claims, and builds a source-linked report.</p>
+          </div>
+          <form id="research-form">
+            <label class="sr-only" for="question">Research question</label>
+            <textarea id="question" name="question" rows="2" minlength="8" maxlength="4000"
+              placeholder="e.g. What evidence supports recent advances in solid-state batteries?" required></textarea>
+            <div class="form-footer">
+              <label class="project-input"><span>PROJECT</span><input id="project-name" value="solid-state" maxlength="100"></label>
+              <button class="primary-button" id="start-button" type="submit"><span>Start research</span><span aria-hidden="true">→</span></button>
+            </div>
+            <div id="form-error" class="form-error" role="alert"></div>
+          </form>
+        </section>
+
+        <div class="section-heading content-heading">
+          <span>RECENT RUNS</span>
+          <span class="run-list-actions">
+            <span id="run-count">0 runs</span>
+            <button class="stop-button hidden" id="stop-all-button" type="button">Stop all running</button>
+          </span>
+        </div>
+        <div id="run-list" class="run-list"></div>
+        <div id="empty-state" class="empty-state hidden">
+          <div class="empty-icon">⌕</div><strong>No research runs yet</strong>
+          <span>Your first investigation will appear here with its sources and report.</span>
+        </div>
+
+        <section id="run-detail" class="run-detail hidden">
+          <div class="detail-heading">
+            <div class="detail-title"><span class="eyebrow">INVESTIGATION</span><h2 id="detail-question"></h2><div class="detail-meta" id="detail-meta"></div></div>
+            <div class="detail-actions"><button class="secondary-button hidden" id="resume-button">Resume run</button><button class="stop-button hidden" id="stop-button">Stop run</button></div>
+          </div>
+          <div class="progress-card">
+            <div class="progress-top"><div><span class="eyebrow">PIPELINE</span><strong id="phase-label">Waiting for run</strong></div><span class="status-pill" id="run-status">QUEUED</span></div>
+            <div class="phase-track" id="phase-track"></div>
+            <div class="metric-grid" id="metric-grid"></div>
+            <div class="budget-row"><div class="budget-copy"><span>Run budget</span><span id="budget-label">Waiting for telemetry</span></div><div class="budget-track"><span id="budget-progress"></span></div></div>
+          </div>
+          <nav class="tabs" aria-label="Run details">
+            <button class="tab active" data-tab="report">Report</button>
+            <button class="tab" data-tab="sources">Sources <span id="source-tab-count">0</span></button>
+            <button class="tab" data-tab="evidence">Evidence <span id="claim-tab-count">0</span></button>
+            <button class="tab" data-tab="graph">Knowledge graph</button>
+            <button class="tab" data-tab="timeline">Timeline</button>
+            <button class="tab" data-tab="evaluation">Evaluation</button>
+          </nav>
+          <div class="tab-panel" id="tab-panel"></div>
+        </section>
+      </section>
+      <footer class="footer"><span>DEEPRESEARCH</span><span>Local-first · Evidence-led · Reproducible</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

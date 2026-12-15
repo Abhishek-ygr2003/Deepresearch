@@ -7,32 +7,26 @@ budget:                      # hard stops - the first one hit wins
   wall_clock_min: 45
   max_pages: 80              # pages actually ingested (not fetched)
   max_tokens: 1_500_000
-  max_depth: 2
   max_subquestions: 20
-  max_new_sources_per_pass: 15
   soft_stop_ratio: 0.8
-  stop_mode: auto            # auto | manual
 
 concurrency:                 # 16 GB box: fetches overlap, inference does not
   fetches: 3
-  llm_calls: 1
 
 quality:
-  min_source_tier: 2
-  prefer_recent_months: 18
+  max_source_tier: 3
   min_extract_chars: 800
-  require_citation: true
-  min_new_claims_per_pass: 15
-  max_duplicate_ratio: 0.45
+  min_claim_relevance: 0.72    # lower-scoring verified claims go in an appendix, not findings
 
 models:                      # role -> LM Studio model id (as installed)
   planner:    groot-19b-a3b-261023
-  extractor:  mistralai/ministral-3-14b-reasoning
-  writer:     swift-1.5-qwen3.8-27b-gsq-rco
-  verifier:   mistralai/ministral-3-14b-reasoning
-  embedder:   text-embedding-nomic-embed-text-v1.5
+  extractor:  groot-19b-a3b-261023
+  writer:     groot-19b-a3b-261023
+  verifier:   groot-19b-a3b-261023
+  embedder:   text-embedding-nomic-embed-text-v1.5 # Embedding-capable model for vector retrieval
+  reranker:   ""              # optional local sentence-transformers CrossEncoder model
   base_url:   http://127.0.0.1:1234/v1
-  context_window: 16384
+  context_window: 65536
   temperature: 0.2
   request_timeout_s: 300
 

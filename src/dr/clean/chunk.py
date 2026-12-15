@@ -67,3 +67,7 @@ def chunk_text(text: str, tokens: int = 700, overlap: int = 80, min_chars: int =
 
 def sha_of(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+
+
+def sha_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()

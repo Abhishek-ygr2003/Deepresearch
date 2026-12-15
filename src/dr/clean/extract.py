@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import io
+import ipaddress
 import re
+import socket
 from dataclasses import dataclass, field
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import trafilatura
@@ -12,9 +16,41 @@ from .canon import looks_blocked
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+UA_ALT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) "
+          "Gecko/20100101 Firefox/128.0")
+
+# A 403 is often about the request headers, not the page. Try one other browser
+# profile once. If that is also refused, the page is a soft block: not a dead
+# link, but a bot wall that may let us in later.
+PROFILES = (
+    {
+        "User-Agent": UA,
+        "Accept": "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en;q=0.9,*;q=0.5",
+    },
+    {
+        "User-Agent": UA_ALT,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.7",
+        "Referer": "https://www.google.com/",
+    },
+)
+SOFT_BLOCK = "soft-block:http-403"
 
 _HTML_TYPES = ("text/html", "application/xhtml", "text/plain")
+_PDF_TYPES = ("application/pdf", "application/x-pdf")
+_OCTET_TYPES = ("application/octet-stream", "")
 _TAG = re.compile(r"<[^>]+>")
+_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+_MAX_REDIRECTS = 5
+
+# PDFs are often 10-60 MB reports, so they get a larger download cap than HTML.
+# Reading all of a 500-page report would blow the token budget, so the text is
+# trimmed instead: one huge page is cut short, later pages are skipped.
+MAX_HTML_BYTES = 4_000_000
+MAX_PDF_BYTES = 64_000_000
+MAX_PDF_TEXT_CHARS = 500_000
+MAX_PDF_PAGE_CHARS = 80_000
 
 
 @dataclass
@@ -24,6 +60,7 @@ class Fetched:
     status: int = 0
     content_type: str = ""
     html: str = ""
+    data: bytes = b""
     text: str = ""
     title: str = ""
     published_date: str | None = None
@@ -62,52 +99,223 @@ def extract(html: str, url: str) -> tuple[str, dict]:
                 "lang": getattr(md, "language", None),
                 "author": getattr(md, "author", None),
             }
-    except Exception:  # metadata is best-effort, never fatal
+    except Exception:  # nosec B110
+        # metadata is best-effort, never fatal
         pass
     return text.strip(), meta
 
 
-def fetch(url: str, *, timeout: float = 20.0, max_bytes: int = 4_000_000,
+def _pdf_date(value: object) -> str | None:
+    """PDF info dates look like D:20240102103000+05'30'; keep the day."""
+    match = re.match(r"D:(\d{4})(\d{2})?(\d{2})?", str(value or ""))
+    if not match:
+        return None
+    year, month, day = match.groups()
+    return "-".join(part for part in (year, month, day) if part)
+
+
+def extract_pdf(data: bytes) -> tuple[str, dict]:
+    """Text and metadata from a PDF byte stream (pypdf)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:  # pragma: no cover - install guard
+        raise RuntimeError("PDF support needs pypdf: pip install pypdf") from exc
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        pages = reader.pages
+    except Exception as exc:  # noqa: BLE001 - a broken file is a fetch result, not a crash
+        raise ValueError(f"unreadable PDF: {type(exc).__name__}") from exc
+
+    parts: list[str] = []
+    used = 0
+    pages_read = 0
+    pages_skipped = 0
+    pages_trimmed = 0
+    for index, page in enumerate(pages):
+        if used >= MAX_PDF_TEXT_CHARS:
+            pages_skipped = len(pages) - index
+            break
+        try:
+            text = page.extract_text() or ""
+        except Exception:  # noqa: BLE001 - one bad page must not drop the document
+            text = ""
+        text = re.sub(r"[ \t]+\n", "\n", text).strip()
+        if not text:
+            continue
+        pages_read += 1
+        room = MAX_PDF_TEXT_CHARS - used - (2 if parts else 0)
+        if len(text) > min(MAX_PDF_PAGE_CHARS, room):
+            text = text[:min(MAX_PDF_PAGE_CHARS, room)].rstrip()
+            pages_trimmed += 1
+        parts.append(text)
+        used += len(text) + (2 if len(parts) > 1 else 0)
+    text = "\n\n".join(parts).strip()
+
+    meta: dict = {
+        "pages": len(pages),
+        "pages_read": pages_read,
+        "pages_skipped": pages_skipped,
+        "pages_trimmed": pages_trimmed,
+    }
+    try:
+        info = reader.metadata or {}
+        meta.update({
+            "title": _clean_title(str(info.get("/Title") or "")),
+            "published_date": _pdf_date(info.get("/CreationDate")),
+            "lang": None,
+            "author": str(info.get("/Author") or "") or None,
+        })
+    except Exception:  # nosec B110
+        # metadata is best-effort, never fatal
+        pass
+    return text, meta
+
+
+def _validate_public_url(url: str) -> None:
+    try:
+        parts = urlsplit(url)
+        hostname = parts.hostname
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("malformed URL") from exc
+
+    if parts.scheme.lower() not in ("http", "https") or not hostname:
+        raise ValueError("only absolute HTTP(S) URLs are allowed")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("URLs containing credentials are not allowed")
+
+    host = hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".localdomain")):
+        raise ValueError("local hostnames are not allowed")
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            addresses = [
+                ipaddress.ip_address(item[4][0])
+                for item in socket.getaddrinfo(
+                    host, port or (443 if parts.scheme.lower() == "https" else 80),
+                    type=socket.SOCK_STREAM,
+                )
+            ]
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"could not resolve public hostname: {host}") from exc
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("URL must resolve exclusively to public IP addresses")
+
+
+def fetch(url: str, *, timeout: float = 20.0, max_bytes: int = MAX_HTML_BYTES,
+          max_pdf_bytes: int = MAX_PDF_BYTES,
           client: httpx.Client | None = None) -> Fetched:
+    """Fetch a page. A 403 gets one retry with another browser profile."""
+    if max_bytes <= 0 or max_pdf_bytes <= 0:
+        raise ValueError("max_bytes and max_pdf_bytes must be positive")
     own = client is None
     client = client or httpx.Client(
         timeout=httpx.Timeout(timeout, connect=10.0),
-        follow_redirects=True,
-        headers={"User-Agent": UA, "Accept-Language": "en;q=0.9,*;q=0.5"},
+        follow_redirects=False,
+        trust_env=False,
     )
     try:
-        response = client.get(url)
-        ctype = response.headers.get("content-type", "").split(";")[0].strip().lower()
-        result = Fetched(
-            url=url,
-            final_url=str(response.url),
-            status=response.status_code,
-            content_type=ctype,
-        )
-        if response.status_code >= 400:
-            result.reason = f"http-{response.status_code}"
-            return result
-        if not any(ctype.startswith(t) for t in _HTML_TYPES):
-            result.reason = f"unsupported-type:{ctype or 'unknown'}"
-            return result
-        if len(response.content) > max_bytes:
-            result.reason = "too-large"
-            return result
-        result.html = response.text
-        text, meta = extract(result.html, str(response.url))
-        result.text = text
-        result.title = meta.get("title", "")
-        result.published_date = meta.get("published_date")
-        result.lang = meta.get("lang")
-        if not text:
-            result.reason = "no-text"
-        elif looks_blocked(text):
-            result.reason = "paywall-or-js"
-        else:
-            result.ok = True
+        result = Fetched(url=url, reason="network:no-profile")
+        for headers in PROFILES:
+            result = _fetch_once(client, url, headers, max_bytes, max_pdf_bytes)
+            if result.reason != "http-403":
+                return result
+        result.reason = SOFT_BLOCK
+        result.extra["soft_block"] = True
         return result
-    except httpx.HTTPError as exc:
-        return Fetched(url=url, reason=f"network:{type(exc).__name__}")
     finally:
         if own:
             client.close()
+
+
+def _fetch_once(client: httpx.Client, url: str, headers: dict[str, str],
+                max_bytes: int, max_pdf_bytes: int) -> Fetched:
+    try:
+        current_url = url
+        for redirect_count in range(_MAX_REDIRECTS + 1):
+            try:
+                _validate_public_url(current_url)
+            except ValueError as exc:
+                return Fetched(url=url, final_url=current_url, reason=f"unsafe-url:{exc}")
+
+            with client.stream("GET", current_url, follow_redirects=False,
+                               headers=headers) as response:
+                if response.status_code in _REDIRECT_STATUSES:
+                    location = response.headers.get("location")
+                    if not location:
+                        return Fetched(
+                            url=url, final_url=str(response.url), status=response.status_code,
+                            reason="redirect-without-location",
+                        )
+                    if redirect_count == _MAX_REDIRECTS:
+                        return Fetched(
+                            url=url, final_url=str(response.url), status=response.status_code,
+                            reason="too-many-redirects",
+                        )
+                    current_url = urljoin(str(response.url), location)
+                    continue
+
+                ctype = response.headers.get("content-type", "").split(";")[0].strip().lower()
+                result = Fetched(
+                    url=url,
+                    final_url=str(response.url),
+                    status=response.status_code,
+                    content_type=ctype,
+                )
+                if response.status_code >= 400:
+                    result.reason = f"http-{response.status_code}"
+                    return result
+                is_pdf = any(ctype.startswith(t) for t in _PDF_TYPES) or (
+                    ctype in _OCTET_TYPES
+                    and urlsplit(current_url).path.lower().endswith(".pdf")
+                )
+                if not is_pdf and not any(ctype.startswith(t) for t in _HTML_TYPES):
+                    result.reason = f"unsupported-type:{ctype or 'unknown'}"
+                    return result
+
+                limit = max_pdf_bytes if is_pdf else max_bytes
+                content_length = response.headers.get("content-length")
+                if content_length:
+                    try:
+                        if int(content_length) > limit:
+                            result.reason = "too-large:pdf" if is_pdf else "too-large"
+                            return result
+                    except ValueError:
+                        pass
+
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    if len(body) + len(chunk) > limit:
+                        result.reason = "too-large:pdf" if is_pdf else "too-large"
+                        return result
+                    body.extend(chunk)
+                if is_pdf:
+                    result.data = bytes(body)
+                    try:
+                        text, meta = extract_pdf(result.data)
+                    except (ValueError, RuntimeError) as exc:
+                        result.reason = f"pdf-error:{exc}"
+                        return result
+                    result.extra["pdf"] = meta
+                else:
+                    try:
+                        result.html = bytes(body).decode(response.encoding or "utf-8", errors="replace")
+                    except LookupError:
+                        result.html = bytes(body).decode("utf-8", errors="replace")
+                    text, meta = extract(result.html, str(response.url))
+                result.text = text
+                result.title = meta.get("title", "")
+                result.published_date = meta.get("published_date")
+                result.lang = meta.get("lang")
+                if not text:
+                    result.reason = "no-text:pdf" if is_pdf else "no-text"
+                elif looks_blocked(text):
+                    result.reason = "paywall-or-js"
+                else:
+                    result.ok = True
+                return result
+        return Fetched(url=url, final_url=current_url, reason="too-many-redirects")
+    except httpx.HTTPError as exc:
+        return Fetched(url=url, reason=f"network:{type(exc).__name__}")

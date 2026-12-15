@@ -8,25 +8,33 @@ import sqlite3
 import sys
 from contextlib import closing
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from .budget import Gate
-from .config import Config, apply_override, load_config
+from .config import Config, apply_override, load_config, migrate_persisted_config
+from .doctor import FAIL, format_checks, run_checks, summarize
+from .evaluate import evaluate_run, load_benchmark
+from .init_cmd import BACKEND_URLS, PRESETS, build_config, write_config
 from .pipeline import execute
 from .projects import ProjectPaths, library_paths, list_projects, project_paths, slugify
 from .store import Store
 
 HELP = """\
-dr — local deep research on LM Studio models
+dr — local deep research on LM Studio / Ollama / OpenAI-compatible models
 
+  dr init [--backend lmstudio|ollama|vllm|openai] [--preset quick|balanced|deep]
+  dr doctor [--offline]
+  dr models [-c run.yaml]
   dr research -c run.yaml [--project P] [--update] [--question Q] [--set key=value]
   dr resume <run_id>
   dr status [run_id]
   dr inspect <run_id> --pages|--chunks|--claims|--ledger
+  dr export <run_id> --format pdf|docx|pptx|md [-o PATH]
   dr stop <run_id>
   dr promote <claim_id...> [--from P] [--to library]
   dr projects
+  dr evaluate <run_id> [--benchmark evals/benchmark.jsonl]
+  dr ui -c run.yaml [--host 127.0.0.1] [--port 8765]
 """
 
 
@@ -47,7 +55,8 @@ def _find_run(data_dir: str, run_id: str) -> ProjectPaths | None:
 
 
 def _run_config(run: dict[str, Any]) -> Config:
-    return Config.model_validate(json.loads(run["config_json"]))
+    data = migrate_persisted_config(json.loads(run["config_json"]))
+    return Config.model_validate(data)
 
 
 def _print_status(run: dict[str, Any], store: Store) -> None:
@@ -67,7 +76,7 @@ def _print_status(run: dict[str, Any], store: Store) -> None:
           f"{counts['pages'].get('rejected', 0)} rejected")
     print(f"chunks    {counts['chunks']}")
     print(f"tokens    {snap['tokens_in'] + snap['tokens_out']:,} "
-          f"({snap['calls']} calls)")
+          f"({snap['calls']} calls, {snap['tokens_reserved']:,} reserved)")
     if run["stop_requested"]:
         print("stop      requested (honoured at the next phase boundary)")
 
@@ -192,7 +201,11 @@ def cmd_promote(args: argparse.Namespace) -> int:
         con = sqlite3.connect(paths.db)
         con.row_factory = sqlite3.Row
         try:
-            rows = con.execute(f"SELECT * FROM claims WHERE id IN ({marks})", ids).fetchall()
+            # marks is a string of "?" placeholders; ids are bound values.
+            rows = con.execute(
+                f"SELECT * FROM claims WHERE id IN ({marks})",  # nosec B608
+                ids,
+            ).fetchall()
         except sqlite3.Error:
             rows = []
         finally:
@@ -250,6 +263,170 @@ def cmd_projects(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_evaluate(args: argparse.Namespace) -> int:
+    paths = _find_run(args.data_dir, args.run_id)
+    if not paths:
+        print(f"error: run {args.run_id} not found under {args.data_dir}", file=sys.stderr)
+        return 2
+    store = Store(paths.db)
+    run = store.run(args.run_id)
+    try:
+        cases = load_benchmark(args.benchmark)
+        question = " ".join((run["question"] or "").split()).casefold()
+        matching = [
+            case for case in cases
+            if case.get("run_id") == args.run_id
+            or " ".join(case.get("question", "").split()).casefold() == question
+        ]
+        if not matching:
+            raise ValueError(
+                f"no benchmark case matches run question {run['question']!r} "
+                f"or id {args.run_id!r}"
+            )
+        reports = [evaluate_run(store, run, case, k=args.k) for case in matching]
+        output = {"run_id": args.run_id, "evaluations": reports}
+        target = paths.run_dir(args.run_id) / "evaluation.json"
+        target.write_text(json.dumps(output, indent=2), encoding="utf-8")
+        print(json.dumps(output, indent=2))
+        print(f"\nSaved evaluation: {target}")
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+    except ImportError:
+        print("error: uvicorn is not installed; run pip install uvicorn", file=sys.stderr)
+        return 2
+    from .web import create_app
+
+    cfg = load_config(args.config)
+    data_dir = args.data_dir or cfg.paths.data_dir
+    print(f"DeepResearch UI: http://{args.host}:{args.port} (local research data: {data_dir})")
+    uvicorn.run(create_app(data_dir=data_dir, config_path=args.config),
+                host=args.host, port=args.port, log_level="info")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    data_dir = args.data_dir or cfg.paths.data_dir
+    checks = run_checks(cfg, data_dir, probe=not args.offline)
+    print(format_checks(checks))
+    if args.json:
+        print(json.dumps(summarize(checks), indent=2))
+    fails = sum(1 for check in checks if check.status == FAIL)
+    warns = sum(1 for check in checks if check.status == "warn")
+    print(f"\n{len(checks) - fails - warns} ok, {warns} warning(s), {fails} failure(s)")
+    return 1 if fails else 0
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    try:
+        cfg = build_config(
+            backend=args.backend,
+            base_url=args.base_url,
+            model=args.model,
+            embedder=args.embedder,
+            question=args.question or "",
+            preset=args.preset,
+            api_key_env=args.api_key_env,
+        )
+        target = write_config(args.output, cfg, force=args.force)
+    except (ValueError, FileExistsError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"wrote {target} (backend={args.backend}, preset={args.preset})")
+    print("next: dr doctor -c " + str(target))
+    print("then: dr research -c " + str(target) + ' --question "..."')
+    return 0
+
+
+def cmd_models(args: argparse.Namespace) -> int:
+    from .llm import LLM, LLMError
+
+    cfg = load_config(args.config)
+    llm = LLM(cfg.models)
+    try:
+        models = llm.models()
+    except LLMError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(f"fix: start {cfg.models.backend} or change models.base_url in {args.config}",
+              file=sys.stderr)
+        return 1
+    finally:
+        llm.close()
+
+    roles = {
+        "planner": cfg.models.planner,
+        "extractor": cfg.models.extractor,
+        "writer": cfg.models.writer,
+        "verifier": cfg.models.verifier,
+        "embedder": cfg.models.embedder,
+    }
+    if cfg.models.reranker:
+        roles["reranker"] = cfg.models.reranker
+    if args.json:
+        print(json.dumps({"endpoint": cfg.models.base_url, "available": models,
+                          "roles": {role: {"model": model, "present": model in models}
+                                    for role, model in roles.items()}}, indent=2))
+        return 0
+    print(f"endpoint {cfg.models.base_url} — {len(models)} model(s)\n")
+    print(f"{'ROLE':10} {'STATUS':8} MODEL")
+    for role, model in roles.items():
+        status = "ok" if model in models else "missing"
+        print(f"{role:10} {status:8} {model}")
+    missing = [model for model in roles.values() if model not in models]
+    if missing:
+        print("\nMissing models are not necessarily fatal: LM Studio may load on demand, "
+              "or update the role mapping in the config.")
+    print("\nAvailable model IDs:")
+    for name in models:
+        print(f"  {name}")
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    paths = _find_run(args.data_dir, args.run_id)
+    if not paths:
+        print(f"error: run {args.run_id} not found under {args.data_dir}", file=sys.stderr)
+        return 2
+    report = paths.run_dir(args.run_id) / "report.md"
+    if not report.exists():
+        print(f"error: no report.md for {args.run_id}; finish or resume the run first",
+              file=sys.stderr)
+        return 2
+    markdown = report.read_text(encoding="utf-8")
+    file_format = args.format.lower()
+    if file_format == "md":
+        data, media, ext = markdown.encode("utf-8"), "text/markdown", "md"
+    else:
+        try:
+            from .exports import export_report
+
+            data, media = export_report(markdown, file_format)
+        except ImportError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            print('fix: pip install "deepresearch[exports]"', file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        ext = file_format
+    target = Path(args.output) if args.output else paths.run_dir(args.run_id) / f"report.{ext}"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    print(f"wrote {target} ({len(data):,} bytes, {media})")
+    return 0
+
+
 def _finish(summary: dict[str, Any]) -> None:
     counts = summary["counts"]
     print()
@@ -262,7 +439,10 @@ def _finish(summary: dict[str, Any]) -> None:
 
 # ---------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="dr", description="Local deep research on LM Studio models.")
+    parser = argparse.ArgumentParser(
+        prog="dr",
+        description="Local deep research on LM Studio, Ollama, or OpenAI-compatible models.",
+    )
     parser.add_argument("--data-dir", default=None, help="override paths.data_dir (default: data)")
     sub = parser.add_subparsers(dest="cmd")
 
@@ -301,6 +481,47 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("projects", help="list projects")
     p.set_defaults(func=cmd_projects)
+
+    p = sub.add_parser("evaluate", help="score a completed run against a reviewed JSONL benchmark")
+    p.add_argument("run_id")
+    p.add_argument("--benchmark", default="evals/benchmark.jsonl")
+    p.add_argument("--k", type=int, choices=range(1, 101), default=5)
+    p.set_defaults(func=cmd_evaluate)
+
+    p = sub.add_parser("ui", help="start the local web interface")
+    p.add_argument("-c", "--config", default="run.yaml")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+    p.set_defaults(func=cmd_ui)
+
+    p = sub.add_parser("init", help="write a validated run.yaml for a backend and preset")
+    p.add_argument("-o", "--output", default="run.yaml")
+    p.add_argument("--backend", default="lmstudio", choices=sorted(BACKEND_URLS))
+    p.add_argument("--base-url", default=None)
+    p.add_argument("--model", default=None, help="set planner, extractor, writer, and verifier")
+    p.add_argument("--embedder", default=None)
+    p.add_argument("--question", default="")
+    p.add_argument("--preset", default="balanced", choices=sorted(PRESETS))
+    p.add_argument("--api-key-env", default=None)
+    p.add_argument("--force", action="store_true", help="overwrite the target file")
+    p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("doctor", help="check the install, endpoint, search backend, and data")
+    p.add_argument("-c", "--config", default="run.yaml")
+    p.add_argument("--offline", action="store_true", help="skip endpoint and search probes")
+    p.add_argument("--json", action="store_true", help="also print machine-readable results")
+    p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser("models", help="list endpoint models and check configured roles")
+    p.add_argument("-c", "--config", default="run.yaml")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_models)
+
+    p = sub.add_parser("export", help="export a completed run's report")
+    p.add_argument("run_id")
+    p.add_argument("--format", default="pdf", choices=["pdf", "docx", "pptx", "md"])
+    p.add_argument("-o", "--output", default=None)
+    p.set_defaults(func=cmd_export)
     return parser
 
 
@@ -316,7 +537,8 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "cmd", None):
         print(HELP)
         return 0
-    args.data_dir = args.data_dir or "data"
+    if args.cmd not in ("research", "doctor", "init", "models"):
+        args.data_dir = args.data_dir or "data"
     try:
         return int(args.func(args))
     except KeyboardInterrupt:

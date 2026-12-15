@@ -56,6 +56,13 @@ def test_check_llm_allows_under_cap_and_refuses_projection_over_cap():
         gate.check_llm(301, 0, "p4")  # projected 1001 > 1000
 
 
+def test_check_llm_honors_stop_requested_before_dispatch():
+    gate = make_gate(StubStore(stop=True))
+
+    with pytest.raises(Stopped):
+        gate.check_llm(1, 1, "p4")
+
+
 def test_check_page_refuses_at_max_pages():
     make_gate(StubStore(pages=9)).check_page()
     with pytest.raises(BudgetExceeded):
@@ -68,6 +75,17 @@ def test_check_phase_stopped_takes_priority_then_budget():
     with pytest.raises(BudgetExceeded):
         make_gate(StubStore(tokens_in=1000)).check_phase("p2")
     make_gate(StubStore(tokens_in=100)).check_phase("p2")  # no raise
+
+
+def test_page_cap_does_not_block_phase_progression():
+    gate = make_gate(StubStore(pages=10))
+
+    gate.check_phase("p3")
+    gate.check_phase("p4")
+    gate.check_phase("p5")
+    gate.check_phase("p6")
+    with pytest.raises(BudgetExceeded):
+        gate.check_page()
 
 
 def test_record_llm_delegates_to_store_log():

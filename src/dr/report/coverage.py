@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
+from ..brief import parse_brief
 from ..claims import claim_stats
 from ..graph import build as build_graph, export_graphml, export_svg, top_hubs
 
@@ -19,6 +20,9 @@ REASON_LABELS = {
     "paywall-or-js": "paywall or JS-only",
     "no-text": "no extractable text",
     "unsupported-type": "unsupported content type",
+    "pdf-error": "PDF could not be read",
+    "soft-block": "soft block (bot wall, may work later)",
+    "too-large:pdf": "PDF too large (over the PDF cap)",
     "too-large": "response too large",
     "network": "network error",
 }
@@ -76,7 +80,8 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
     candidates = pages.get("candidate", [])
 
     lines: list[str] = []
-    lines.append(f"# Coverage — {ctx.cfg.run.question}")
+    brief = parse_brief(ctx.cfg.run.question)
+    lines.append(f"# Coverage — {brief.question or ctx.cfg.run.question}")
     lines.append("")
     lines.append(f"- run: `{ctx.run_id}`")
     lines.append(f"- project: `{ctx.run['project']}`")
@@ -116,6 +121,11 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
     lines.append("| Metric | Value |")
     lines.append("|---|---|")
     lines.append(f"| claims stored | {claims_info['claims']} |")
+    lines.append(f"| supported by their chunk | {claims_info.get('verified', 0)} |")
+    lines.append(f"| only partly supported | {claims_info.get('partial', 0)} |")
+    lines.append(f"| not supported by their chunk | {claims_info.get('unsupported', 0)} |")
+    lines.append(f"| contradicted by their chunk | {claims_info.get('contradicted', 0)} |")
+    lines.append(f"| not verified yet | {claims_info.get('unverified', 0)} |")
     lines.append(f"| contested claims | {claims_info['contested']} |")
     lines.append(f"| pages with claims | {claims_info['pages_with_claims']} |")
     if extraction:
@@ -134,6 +144,28 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
         lines.append("`graph.graphml` (Gephi/yEd) and `graph.svg` (one-page view) are in this folder.")
         lines.append("")
 
+    report_path = out_dir / "report.md"
+    report_info: dict[str, Any] = {}
+    if report_path.exists():
+        report_info = {"path": "report.md", "bytes": report_path.stat().st_size}
+        note = ctx.store.conn.execute(
+            "SELECT body FROM notes WHERE run_id = ? AND kind = 'report' ORDER BY id DESC LIMIT 1",
+            (ctx.run_id,),
+        ).fetchone()
+        if note and note["body"]:
+            try:
+                report_info.update(json.loads(note["body"]))
+            except json.JSONDecodeError:
+                pass
+        lines.append("## Report")
+        lines.append("")
+        lines.append(f"`report.md` — {report_info.get('words', 0)} words, "
+                     f"{report_info.get('citations', 0)} citations, "
+                     f"{report_info.get('sections', 0)} sections, "
+                     f"{report_info.get('out_of_scope', 0)} out-of-scope verified claims, "
+                     f"{report_info.get('unknown_citations', 0)} rejected citation ids.")
+        lines.append("")
+
     if duplicates or rejected:
         lines.append("## Dropped pages")
         lines.append("")
@@ -144,14 +176,22 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
         lines.append("")
     lines.append("## Boundary of this milestone")
     lines.append("")
-    if claims_info["claims"]:
-        lines.append("M2 stops after extraction: every claim is quote-checked and graphed, and the "
-                     "corpus is retrievable through `recall`. Synthesis, section writing and the cited "
-                     "report are M4.")
+    if report_info:
+        lines.append("M4 report emitted: claims are quote-checked, judged by the verifier model, "
+                     "and supported evidence is synthesized where available. Unverified or "
+                     "rejected claims are recorded rather than presented as findings.")
+    elif claims_info["claims"]:
+        lines.append("M3 stops after verification: every claim is quote-checked against its stored "
+                     "chunk, judged by the verifier model and graphed. The cited report is M4 and "
+                     "has not been written for this run yet.")
+        if claims_info.get("unverified"):
+            lines.append("")
+            lines.append(f"{claims_info['unverified']} claim(s) still wait for a verifier verdict; "
+                         "`dr resume <run_id>` retries them.")
     else:
         lines.append("M1 stops after embedding: the corpus is searchable, but claims, the claim graph, "
-                     "synthesis and the cited report are M2–M4. Nothing below the stored chunks has been "
-                     "summarised by a model yet.")
+                     "verification, synthesis and the cited report are M2–M4. Nothing below the stored "
+                     "chunks has been summarised by a model yet.")
     lines.append("")
 
     (out_dir / "coverage.md").write_text("\n".join(lines), encoding="utf-8")
@@ -161,6 +201,7 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
         "project": ctx.run["project"],
         "project_dir": ctx.paths.out.as_posix(),
         "question": ctx.cfg.run.question,
+        "brief_question": brief.question,
         "status": status,
         "error": error,
         "phase": (ctx.store.run(ctx.run_id) or {}).get("phase"),
@@ -171,6 +212,7 @@ def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str
         "claims": claims_info,
         "graph": graph_info,
         "extraction": extraction,
+        "report": report_info,
         "counts": {
             "subquestions": len(subquestions),
             "candidates": len(candidates),

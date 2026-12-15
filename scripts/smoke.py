@@ -42,56 +42,61 @@ def main() -> int:
     gate = Gate(store, run_id, cfg.budget)
     llm = LLM(cfg.models, gate)
     failures = 0
+    status = "failed"
 
     try:
-        installed = set(llm.models())
-    except LLMError as exc:
-        print(f"FATAL: {exc}")
-        return 1
-    print(f"LM Studio: {len(installed)} models, run {run_id}\n")
-
-    for role in ROLES:
-        model = getattr(cfg.models, role)
-        if model not in installed:
-            print(f"{role:10} SKIP  {model} not installed")
-            continue
         try:
-            result = llm.structured(
-                model,
-                "You are a health check for a local research pipeline.",
-                f'Reply with JSON: ok=true, role="{role}", answer="ready".',
-                SCHEMA,
-                schema_name="health",
-                max_tokens=200,
-                phase="smoke",
-            )
-            good = bool(result.get("ok")) and result.get("role") == role
-            print(f"{role:10} {'OK  ' if good else 'WARN'}  {model}  -> {result}")
-            failures += 0 if good else 1
+            installed = set(llm.models())
         except LLMError as exc:
-            print(f"{role:10} FAIL  {model}  {exc}")
+            print(f"FATAL: {exc}")
+            return 1
+        print(f"LM Studio: {len(installed)} models, run {run_id}\n")
+
+        for role in ROLES:
+            model = getattr(cfg.models, role)
+            if model not in installed:
+                print(f"{role:10} SKIP  {model} not installed")
+                continue
+            try:
+                result = llm.structured(
+                    model,
+                    "You are a health check for a local research pipeline.",
+                    f'Reply with JSON: ok=true, role="{role}", answer="ready".',
+                    SCHEMA,
+                    schema_name="health",
+                    max_tokens=1024,
+                    phase="smoke",
+                )
+                good = bool(result.get("ok")) and result.get("role") == role
+                print(f"{role:10} {'OK  ' if good else 'WARN'}  {model}  -> {result}")
+                failures += 0 if good else 1
+            except LLMError as exc:
+                print(f"{role:10} FAIL  {model}  {exc}")
+                failures += 1
+
+        try:
+            vectors = llm.embed(["solid-state batteries are scaling", "a second, unrelated sentence"])
+            dims = [len(v) for v in vectors]
+            print(f"{'embedder':10} OK    {cfg.models.embedder}  -> dims {dims}")
+            if not dims or len(set(dims)) != 1:
+                failures += 1
+        except LLMError as exc:
+            print(f"{'embedder':10} FAIL  {exc}")
             failures += 1
 
-    try:
-        vectors = llm.embed(["solid-state batteries are scaling", "a second, unrelated sentence"])
-        dims = [len(v) for v in vectors]
-        print(f"{'embedder':10} OK    {cfg.models.embedder}  -> dims {dims}")
-        if not dims or len(set(dims)) != 1:
+        totals = store.totals(run_id)
+        print(f"\nledger: {totals['calls']} calls, {totals['in']} in / {totals['out']} out tokens, "
+              f"{totals['wall_ms']} ms")
+        print(f"db: {paths.db}")
+        if totals["calls"] == 0:
             failures += 1
-    except LLMError as exc:
-        print(f"{'embedder':10} FAIL  {exc}")
-        failures += 1
-
-    totals = store.totals(run_id)
-    print(f"\nledger: {totals['calls']} calls, {totals['in']} in / {totals['out']} out tokens, "
-          f"{totals['wall_ms']} ms")
-    print(f"db: {paths.db}")
-    if totals["calls"] == 0:
-        failures += 1
-    store.close()
-    llm.close()
-    print("RESULT:", "ok" if failures == 0 else f"{failures} problem(s)")
-    return 0 if failures == 0 else 1
+        status = "done" if failures == 0 else "failed"
+        print("RESULT:", "ok" if failures == 0 else f"{failures} problem(s)")
+        return 0 if failures == 0 else 1
+    finally:
+        store.set_run(run_id, status=status, phase=status, stop_requested=0)
+        store.close()
+        llm.close()
 
 
 if __name__ == "__main__":

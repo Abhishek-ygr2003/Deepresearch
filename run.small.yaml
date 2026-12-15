@@ -1,0 +1,40 @@
+run:
+  question: "How are solid-state batteries scaling in 2026?"
+  project: quick
+  deliverable: { kind: report, sections: 3, length: short, audience: technical }
+
+budget:                      # a few minutes, enough for a smoke run on a laptop
+  wall_clock_min: 8
+  max_pages: 12
+  max_tokens: 400_000
+  max_subquestions: 3
+  soft_stop_ratio: 0.8
+
+concurrency:
+  fetches: 3
+
+quality:
+  max_source_tier: 3
+  min_extract_chars: 400     # short PDFs and news pages still count
+  min_claim_relevance: 0.65
+
+models:                      # role -> LM Studio model id (as installed)
+  planner:    groot-19b-a3b-261023
+  extractor:  groot-19b-a3b-261023
+  writer:     groot-19b-a3b-261023
+  verifier:   groot-19b-a3b-261023
+  embedder:   text-embedding-nomic-embed-text-v1.5
+  reranker:   ""
+  base_url:   http://127.0.0.1:1234/v1
+  context_window: 65536
+  temperature: 0.2
+  request_timeout_s: 300
+
+search:
+  backend: auto
+  searxng_url: http://127.0.0.1:8080
+  results_per_query: 4
+  timeout_s: 20
+
+paths:
+  data_dir: data
