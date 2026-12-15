@@ -58,7 +58,7 @@ python -m venv .venv
 pip install -e ".[test,dev]"
 
 # 2. Write a validated config for your backend
-dr init --backend lmstudio --preset quick      # or: ollama, vllm, openai
+dr init --backend lmstudio --preset quick      # or: ollama, vllm, openai, openrouter
 # edit run.yaml if your model IDs differ
 
 # 3. Check everything before spending tokens
@@ -73,9 +73,12 @@ dr research -c run.yaml
 dr status                                      # budget snapshot: ratio, level, pages, tokens
 dr inspect <run_id> --claims                   # --pages | --chunks | --ledger
 
-# 6. Export or open the UI
+# 6. Export, inspect prompts, or open the UI/API
 dr export <run_id> --format pdf                # pdf | docx | pptx | md
+dr prompts --show extractor                    # list/show/export prompt files
+dr migrate -c run.yaml                         # validate config + upgrade local DBs
 dr ui -c run.yaml                              # http://127.0.0.1:8765
+dr serve -c run.yaml --api-only                # JSON API without the dashboard
 ```
 
 **Ollama example**
@@ -101,16 +104,19 @@ The container reaches a host model server at `http://host.docker.internal:1234/v
 dr init      write a validated run.yaml (backend, preset, model IDs)
 dr doctor    check Python, data dir, endpoint, role models, search, optional deps, DBs
 dr models    list endpoint model IDs and check each configured role
-dr research  start a run (-c, --question, --project, --update, --set key=value)
+dr research  start a run (-c, --question, --project, --update, --no-cache, --set key=value)
 dr resume    continue a run from its last checkpoint
-dr status    run progress and budget
+dr status    run progress, budget, and cache stats
 dr inspect   dump pages, chunks, claims, or ledger rows
 dr export    export report.md as pdf, docx, pptx, or md
 dr stop      ask a run to stop at the next checkpoint
 dr promote   copy verified claims into the shared library
 dr projects  list projects
 dr evaluate  score a run against a reviewed JSONL benchmark
+dr migrate   validate the config and upgrade project databases to the current schema
+dr prompts   list, show, or export prompt files for customization
 dr ui        loopback-only web dashboard
+dr serve     HTTP API for automation (--api-only skips the UI); supports webhooks
 ```
 
 ## Configuration
@@ -127,13 +133,22 @@ Highlights:
   rate-limited search backends.
 - `quality` — `max_source_tier`, `min_extract_chars`, `min_claim_relevance`,
   `domain_deny`.
-- `models` — per-role model IDs, `base_url`, `backend`, `api_key_env`,
-  `context_window`, `temperature`, `request_timeout_s`, optional `reranker`.
+- `models` — per-role model IDs (flat strings or `{model, backend, base_url,
+  api_key_env, json_schema}` mappings for per-role endpoints), `base_url`,
+  `backend`, `api_key_env`, `json_schema`, `context_window`, `temperature`,
+  `request_timeout_s`, optional `reranker`.
 - `search` — `backend` (`auto` → SearXNG if up, else DuckDuckGo), `searxng_url`,
   `results_per_query`, `timeout_s`.
+- `prompts` — `dir` pointing at override `<role>/<task>.md` files; packaged
+  defaults live in `src/dr/prompts/`. Prompt hashes are recorded in the run manifest.
+- `cache` — `enabled` (default true) reuses identical chat responses and embeddings
+  from per-project SQLite; `dr research --no-cache` skips it for one run.
+- `webhooks` — `urls` receiving best-effort `run.finished` JSON events for runs
+  started through `dr ui`/`dr serve`; test with `POST /api/webhooks/test`.
 
-API keys are read from the environment variable named by `models.api_key_env`; never put
-keys in `run.yaml`.
+API keys are read from the environment variable named by `models.api_key_env` (or a
+role override); never put keys in `run.yaml`. Per-role overrides bind to the role's
+model ID, so give roles distinct IDs if they need different endpoints.
 
 `run.small.yaml` is the fast profile (8 minutes, 12 pages, 400k tokens, 3 sections).
 `presets` via `dr init --preset quick|balanced|deep` adjust these for you.
@@ -159,30 +174,43 @@ pip install -e ".[test]"
 python -m pytest -q
 ```
 
-The suite is model-free and network-free: 134 passed, 2 skipped (optional export extras)
-on Python 3.12. Tests cover pipeline behavior, concurrency and budget reservations,
-retrieval metrics, safety boundaries, configuration, CLI commands, and the UI/API.
+The suite is model-free and network-free: 253 passed, 2 skipped (optional export extras)
+on Python 3.12. It runs a scripted in-process fake model server with deterministic
+embeddings and fault injection, a golden end-to-end run over a local fixture site, an
+SSRF/injection/secret-redaction security suite, and provider, cache, migration, prompt,
+and API-only server tests.
 
 For real-model checks, run `python scripts/smoke.py` and `dr research`.
+
+Documentation lives in [`docs/`](docs/index.md) and builds with MkDocs Material:
+
+```powershell
+pip install -e ".[docs]"
+mkdocs serve            # or: mkdocs build --strict
+```
 
 ## Layout
 
 ```
 src/dr/
-  cli.py        commands: init/doctor/models/research/resume/status/inspect/export/...
-  config.py     run.yaml schemas + typed CLI overrides
-  budget.py     BudgetGate — atomic reservations, levels 0–3
-  store.py      SQLite state: one connection per thread, WAL, busy timeout
-  llm.py        OpenAI-compatible client (chat, structured JSON, embeddings)
-  doctor.py     setup diagnostics
-  init_cmd.py   config presets and writer
-  exports.py    PDF / DOCX / PPTX export
-  clean/        URL canonicalisation & tiers · SimHash dedup · chunking
-  phases/       p0 intake · p1 plan · p2 find · p3 fetch · p4 digest · p5 verify · p6 sync
-  report/       cited report + coverage reporting
-  tools/        search / fetch / recall
-  web.py, web/  loopback FastAPI UI
-docs/config.md  generated configuration reference
+  cli.py          commands: init/doctor/models/research/resume/status/inspect/export/serve/...
+  config.py       run.yaml schemas + typed CLI overrides + persisted-config migration
+  budget.py       BudgetGate — atomic reservations, levels 0–3
+  store.py        SQLite state: threads, WAL, ledger, caches, schema migrations
+  llm.py          LLM facade: retries, structured JSON, embeddings, budget reservations
+  providers/      ChatBackend protocol, OpenAI-compatible backend, registry
+  prompting.py    packaged prompt loader + per-project overrides
+  prompts/        planner/extractor/verifier/writer prompt Markdown files
+  doctor.py       setup diagnostics
+  init_cmd.py     config presets and writer
+  exports.py      PDF / DOCX / PPTX export
+  clean/          URL canonicalisation & tiers · SimHash dedup · chunking
+  phases/         p0 intake · p1 plan · p2 find · p3 fetch · p4 digest · p5 verify · p6 sync
+  report/         cited report + coverage reporting + manifest
+  tools/          search / fetch / recall
+  web.py, web/    loopback FastAPI UI/API
+docs/             MkDocs site sources + generated config reference
+mkdocs.yml        docs site configuration
 data/projects/<slug>/   db.sqlite · raw/ · clean/ · lancedb/ · out/   (git-ignored)
 ```
 
@@ -191,8 +219,11 @@ data/projects/<slug>/   db.sqlite · raw/ · clean/ · lancedb/ · out/   (git-i
 `dr ui -c run.yaml` starts a loopback-only dashboard for starting, stopping, and resuming
 runs; viewing phase progress, budget use, sources, quote-backed claims, the cited report,
 the knowledge graph, and the event timeline. Static assets are local; no external font or
-analytics requests. Keep the host at `127.0.0.1` unless it is behind an authenticated,
-trusted boundary.
+analytics requests. `dr serve -c run.yaml --api-only` serves the same JSON API (with
+`/docs` and OpenAPI) without mounting the dashboard, for automation. Configure
+`webhooks.urls` to receive best-effort `run.finished` POSTs; each delivery attempt is
+recorded in the run events. Keep the host at `127.0.0.1` unless it is behind an
+authenticated, trusted boundary.
 
 `pip install -e ".[exports]"` enables PDF, DOCX, and PPTX downloads from the Report tab.
 For exported traces, install `.[telemetry]` and set `OTEL_EXPORTER_OTLP_ENDPOINT`; no

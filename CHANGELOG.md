@@ -9,11 +9,32 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `dr doctor` — diagnoses Python, config, endpoint, models, search backend, disk, and paths.
-- `dr init` — writes a validated `run.yaml` from flags or an interactive prompt.
+- `dr init` — writes a validated `run.yaml` from flags or an interactive prompt, with
+  presets for LM Studio, Ollama, vLLM, OpenAI, and OpenRouter.
 - `dr models` — lists models exposed by the configured endpoint and maps them to roles.
 - `dr export` — exports a completed run to PDF, DOCX, PPTX, or Markdown.
+- `dr migrate` — validates config and upgrades project databases to the current schema.
+- `dr prompts` — lists, shows, and exports packaged prompt files for customization.
+- `dr serve --api-only` — serves the JSON API without the dashboard; optional
+  `webhooks.urls` receive best-effort `run.finished` events recorded in run events.
+- `src/dr/providers/` — `ChatBackend` protocol, capabilities, OpenAI-compatible backend,
+  registry, and per-role endpoint/key/schema resolution. `models` accepts flat role
+  strings or mapping-shaped roles (`{model, backend, base_url, api_key_env, json_schema}`)
+  and a top-level `models.json_schema` toggle.
+- Prompts moved to `src/dr/prompts/<role>/<task>.md`, with `prompts.dir` overrides and
+  prompt source/hash identity in `run_manifest.json`.
+- SQLite caches for chat responses and embeddings (`cache.enabled`, `--no-cache`);
+  cache counters in manifests and cache entries in `dr status`.
+- Cross-page embedding batches in P4 (6,000-token request budget).
+- SQLite schema versioning via `PRAGMA user_version` (schema v2) with idempotent
+  legacy-column/cache-table migrations.
+- Fake in-process OpenAI-compatible model server with fault injection, golden fixture
+  site/end-to-end test, prompt-injection fixture, and SSRF/path/SQL/secret security suite.
+- MkDocs Material documentation site (`mkdocs.yml`, `docs/` pages, generated config
+  reference) and a docs build job in CI.
 - Parallel search across sub-question queries (`concurrency.searches`).
-- Thread-local SQLite connections with `busy_timeout` for safe concurrent writes.
+- Thread-local SQLite connections with `busy_timeout` for safe concurrent writes and
+  atomic budget reservations with release on success/failure.
 - Generated configuration reference (`docs/config.md`) with a drift test.
 - Docker image, compose stack with SearXNG, and `run.docker.yaml`.
 - CI matrix (Linux/Windows, Python 3.11–3.13), package build check, release workflow.
@@ -24,10 +45,16 @@ All notable changes to this project are documented here. The format follows
 - Version bumped to 0.3.0.
 - `pyproject.toml` now declares license, authors, classifiers, project URLs, and dev extras.
 - The UI error message no longer points at a non-existent `ui` extra.
+- Extractor, verifier, and writer prompts explicitly treat source material as untrusted data.
+- Config validation rejects embedded credentials in model/search/webhook URLs and
+  non-HTTP(S) model endpoints.
 
 ### Fixed
 
 - Store connections are no longer shared across threads.
+- Embedding budget reservations are released on failure, so failed calls do not leak caps.
+- API keys reflected in model error responses are scrubbed before raising or logging.
+- `dr promote` rejects non-integer claim IDs cleanly (exit code 2).
 
 ## [0.2.0] - 2026-12-10
 

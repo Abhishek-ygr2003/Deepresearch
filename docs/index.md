@@ -1,0 +1,47 @@
+# DeepResearch (dr)
+
+Local, budgeted deep research that shows its receipts.
+
+Give `dr` a question. It plans sub-questions, searches the web (SearXNG or
+DuckDuckGo), fetches and cleans sources, extracts **quote-backed claims**, has a
+second model verify each claim against its own source chunk, and writes a cited
+report with a coverage report, claim graph, **rejected-claims appendix**, and a full
+token/fetch ledger.
+
+It runs against LM Studio, Ollama, vLLM, OpenRouter, or any OpenAI-compatible
+endpoint. No cloud LLM API is required.
+
+## Why it is different
+
+- **Budget gate before dispatch** - wall-clock, page, and token caps are checked
+  before every model call, and concurrent calls reserve tokens atomically.
+- **Quote-backed claims** - every claim carries a verbatim quote from its source
+  chunk; a code check rejects quotes that are not in the chunk.
+- **Verifier verdicts** - supported, partial, unsupported, or contradicted, written
+  to SQLite by code, not by the model.
+- **Rejected-claims appendix** - shows what the evidence did *not* support.
+- **Full local ledger** - every model and fetch call is auditable in SQLite.
+- **Coverage report** - explains why every dropped source was dropped.
+
+## Quick links
+
+- [Getting started](getting-started.md) - install, configure, run, export.
+- [Models and backends](backends.md) - LM Studio, Ollama, vLLM, OpenRouter, and
+  per-role endpoint overrides.
+- [Prompts](prompts.md) - packaged prompt files, overrides, and manifest versions.
+- [Configuration reference](config.md) - generated from the pydantic models.
+- [HTTP API and webhooks](api.md) - `dr serve --api-only` for automation.
+- [Security](security.md) - threat model and hardening.
+- [Troubleshooting](troubleshooting.md) - common setup failures and FAQ.
+
+## Current status (0.3.0)
+
+This is a working beta release candidate. Known gaps are documented honestly:
+
+- No curated public benchmark results yet (`dr evaluate` and a JSONL schema
+  template exist; labels are not fabricated).
+- Docker Compose is configured but has not been smoke-tested on a machine with
+  Docker in the current environment.
+- Inference is serialised across claims/verification/synthesis; parallel search
+  and fetch are enabled.
+- The web UI is single-user and unauthenticated; keep it on loopback.

@@ -1,0 +1,49 @@
+site_name: DeepResearch (dr)
+site_description: Local, budgeted deep research that shows its receipts.
+site_url: https://github.com/Abhishek-ygr2003/Deepresearch
+repo_url: https://github.com/Abhishek-ygr2003/Deepresearch
+repo_name: Abhishek-ygr2003/Deepresearch
+docs_dir: docs
+site_dir: site
+use_directory_urls: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Models and backends: backends.md
+  - Prompts: prompts.md
+  - Configuration reference: config.md
+  - Architecture: architecture.md
+  - HTTP API and webhooks: api.md
+  - Security: security.md
+  - Evaluation: evaluation.md
+  - Troubleshooting and FAQ: troubleshooting.md
+  - Development: development.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
