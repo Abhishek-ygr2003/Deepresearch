@@ -1,0 +1,160 @@
+{
+  "run_id": "r-20261216-082114-4dd5",
+  "project": "sample-ollama",
+  "project_dir": "data/projects/sample-ollama/out",
+  "question": "How are solid-state batteries scaling in 2026?",
+  "brief_question": "How are solid-state batteries scaling in 2026?",
+  "status": "done",
+  "error": null,
+  "phase": "done",
+  "started_at": "2026-12-16T02:51:14+00:00",
+  "search_backend": "ddg",
+  "models": {
+    "planner": "qwen3:8b",
+    "extractor": "qwen3:8b",
+    "writer": "qwen3:8b",
+    "verifier": "qwen3:8b",
+    "embedder": "nomic-embed-text:latest",
+    "reranker": "",
+    "base_url": "http://127.0.0.1:11434/v1",
+    "backend": "ollama",
+    "api_key_env": "",
+    "json_schema": false,
+    "context_window": 32768,
+    "temperature": 0.2,
+    "request_timeout_s": 300.0,
+    "role_overrides": {}
+  },
+  "prompts": {
+    "planner.plan": {
+      "source": "package",
+      "sha256": "35de90bf80079085",
+      "chars": 502
+    },
+    "extractor.claims": {
+      "source": "package",
+      "sha256": "52bdff3519da926d",
+      "chars": 706
+    },
+    "verifier.verify": {
+      "source": "package",
+      "sha256": "5e431f962bbdbfb6",
+      "chars": 923
+    },
+    "writer.section": {
+      "source": "package",
+      "sha256": "e78469e6d77c79f9",
+      "chars": 993
+    },
+    "writer.continue": {
+      "source": "package",
+      "sha256": "d7dd37606983c20f",
+      "chars": 162
+    }
+  },
+  "cache": {
+    "llm_hits": 0,
+    "llm_misses": 23,
+    "embedding_hits": 0,
+    "embedding_misses": 6,
+    "embedding_texts_cached": 0,
+    "embedding_texts_requested": 61
+  },
+  "budget": {
+    "elapsed_min": 10.1,
+    "pages": 5,
+    "tokens_in": 41898,
+    "tokens_out": 28308,
+    "tokens_reserved": 0,
+    "calls": 35,
+    "ratio": 0.833,
+    "level": 1,
+    "caps": {
+      "wall_clock_min": 30.0,
+      "max_pages": 6,
+      "max_tokens": 600000
+    }
+  },
+  "claims": {
+    "claims": 40,
+    "contested": 4,
+    "pages_with_claims": 5,
+    "verified": 38,
+    "partial": 0,
+    "unsupported": 1,
+    "contradicted": 0,
+    "unverified": 1
+  },
+  "graph": {
+    "entities": 69,
+    "edges": 40,
+    "contested_edges": 4,
+    "retired_edges": 2
+  },
+  "extraction": {
+    "pages": 5,
+    "proposed": 82,
+    "accepted": 40,
+    "quote_rejected": 21,
+    "empty_rejected": 20,
+    "duplicates": 1,
+    "truncated": 0,
+    "failed_chunks": 0,
+    "skipped_chunks": 0,
+    "ranking_fallback_pages": 0,
+    "batch_chunks": 2,
+    "max_claims_per_chunk": 5,
+    "max_quote_words": 20
+  },
+  "report": {
+    "path": "report.md",
+    "bytes": 8614,
+    "writer": "qwen3:8b",
+    "claims": 40,
+    "verified": 38,
+    "contested": 4,
+    "unverified": 1,
+    "out_of_scope": 16,
+    "used_in_prose": 18,
+    "citations": 39,
+    "unknown_citations": 0,
+    "fallbacks": 0,
+    "sections": 2,
+    "words": 1174,
+    "budget_limited": false
+  },
+  "counts": {
+    "subquestions": 2,
+    "candidates": 5,
+    "fetched": 5,
+    "known": 0,
+    "duplicates": 0,
+    "rejected": 1,
+    "chunks": 21,
+    "vectors": 21
+  },
+  "subquestions": [
+    {
+      "id": 1,
+      "run_id": "r-20261216-082114-4dd5",
+      "ordinal": 0,
+      "question": "What is the current production capacity and growth projections for solid-state batteries in 2026?",
+      "status": "open",
+      "queries": [
+        "Solid-state battery production capacity 2026 growth projections",
+        "Leading manufacturers solid-state battery scaling 2026"
+      ]
+    },
+    {
+      "id": 2,
+      "run_id": "r-20261216-082114-4dd5",
+      "ordinal": 1,
+      "question": "Which industries are adopting solid-state batteries in 2026 and what are their adoption rates?",
+      "status": "open",
+      "queries": [
+        "2026 solid-state battery adoption in EVs consumer electronics",
+        "Key sectors deploying solid-state batteries 2026 market share"
+      ]
+    }
+  ]
+}

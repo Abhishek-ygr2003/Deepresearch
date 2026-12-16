@@ -13,11 +13,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import __version__
 from .budget import Gate
 from .config import Config, load_config, migrate_persisted_config
 from .pipeline import execute
@@ -89,6 +90,15 @@ def create_app(data_dir: str | Path | None = None,
 
     app = FastAPI(title="DeepResearch", version="0.3.0", lifespan=lifespan)
     app.state.data_dir = root
+
+    @app.middleware("http")
+    async def revalidate_shell(request: Request, call_next):
+        """The dashboard shell has unhashed filenames, so always revalidate it."""
+        response = await call_next(request)
+        if not request.url.path.startswith("/api"):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
     if not api_only:
         app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
 
@@ -96,7 +106,11 @@ def create_app(data_dir: str | Path | None = None,
     def home():
         if api_only:
             return {"service": "deepresearch", "api": "/docs", "webhooks": "/api/webhooks/test"}
-        return FileResponse(WEB_DIR / "index.html")
+        shell = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        return Response(
+            shell.replace("__DR_VERSION__", __version__),
+            media_type="text/html",
+        )
 
     def reserve(run_id: str) -> None:
         with lock:
@@ -158,7 +172,13 @@ def create_app(data_dir: str | Path | None = None,
         llm = LLM(cfg.models)
         try:
             model_info = llm.health()
-            return {"ok": True, "api": "ready", "lm_studio": model_info}
+            return {
+                "ok": True,
+                "api": "ready",
+                "backend": cfg.models.backend,
+                "base_url": cfg.models.base_url,
+                "lm_studio": model_info,
+            }
         except LLMError as exc:
             return {"ok": True, "api": "ready", "lm_studio": {"ok": False, "error": str(exc)}}
         finally:

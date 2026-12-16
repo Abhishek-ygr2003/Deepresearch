@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="760" viewBox="0 0 1100 760">
+<rect width="100%" height="100%" fill="#0f1115"/>
+<g stroke="#4a5568" stroke-width="1">
+<line x1="844.8" y1="284.2" x2="856.2" y2="331.5"/>
+<line x1="690.7" y1="103.8" x2="860.0" y2="380.0"/>
+<line x1="856.2" y1="428.5" x2="844.8" y2="475.8"/>
+<line x1="826.2" y1="520.7" x2="800.8" y2="562.2"/>
+<line x1="769.2" y1="599.2" x2="732.2" y2="630.8"/>
+<line x1="732.2" y1="129.2" x2="690.7" y2="656.2"/>
+<line x1="645.8" y1="674.8" x2="598.5" y2="686.2"/>
+<line x1="550.0" y1="690.0" x2="501.5" y2="686.2"/>
+<line x1="550.0" y1="70.0" x2="454.2" y2="674.8" stroke-dasharray="4 4"/>
+<line x1="769.2" y1="160.8" x2="409.3" y2="656.2" stroke-dasharray="4 4"/>
+<line x1="550.0" y1="70.0" x2="367.8" y2="630.8"/>
+<line x1="550.0" y1="70.0" x2="330.8" y2="599.2"/>
+<line x1="769.2" y1="160.8" x2="299.2" y2="562.2"/>
+<line x1="273.8" y1="520.7" x2="255.2" y2="475.8"/>
+<line x1="243.8" y1="428.5" x2="800.8" y2="197.8"/>
+<line x1="240.0" y1="380.0" x2="243.8" y2="331.5"/>
+<line x1="690.7" y1="103.8" x2="255.2" y2="284.2"/>
+<line x1="732.2" y1="129.2" x2="273.8" y2="239.3"/>
+<line x1="299.2" y1="197.8" x2="330.8" y2="160.8"/>
+<line x1="367.8" y1="129.2" x2="409.3" y2="103.8"/>
+<line x1="454.2" y1="85.2" x2="501.5" y2="73.8"/>
+</g>
+<circle cx="550.0" cy="70.0" r="5" fill="#7dd3fc"/>
+<text x="550.0" y="60.0" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Factorial</text>
+<circle cx="598.5" cy="73.8" r="5" fill="#7dd3fc"/>
+<text x="598.5" y="63.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">QuantumScape</text>
+<circle cx="645.8" cy="85.2" r="5" fill="#7dd3fc"/>
+<text x="645.8" y="75.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Xingto Battery</text>
+<circle cx="690.7" cy="103.8" r="5" fill="#7dd3fc"/>
+<text x="690.7" y="93.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Asia Pacific</text>
+<circle cx="732.2" cy="129.2" r="5" fill="#7dd3fc"/>
+<text x="732.2" y="119.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">North America</text>
+<circle cx="769.2" cy="160.8" r="5" fill="#7dd3fc"/>
+<text x="769.2" y="150.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Honda Motor Co., Ltd</text>
+<circle cx="800.8" cy="197.8" r="5" fill="#7dd3fc"/>
+<text x="800.8" y="187.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">solid-state batteries</text>
+<circle cx="826.2" cy="239.3" r="5" fill="#7dd3fc"/>
+<text x="826.2" y="229.3" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Solid Power</text>
+<circle cx="844.8" cy="284.2" r="5" fill="#7dd3fc"/>
+<text x="844.8" y="274.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">global solid state battery market</text>
+<circle cx="856.2" cy="331.5" r="5" fill="#7dd3fc"/>
+<text x="856.2" y="321.5" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">USD 2.22 billion</text>
+<circle cx="860.0" cy="380.0" r="5" fill="#7dd3fc"/>
+<text x="860.0" y="370.0" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">53.97% market share</text>
+<circle cx="856.2" cy="428.5" r="5" fill="#7dd3fc"/>
+<text x="856.2" y="418.5" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">thin-film battery segment</text>
+<circle cx="844.8" cy="475.8" r="5" fill="#7dd3fc"/>
+<text x="844.8" y="465.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">37% market share</text>
+<circle cx="826.2" cy="520.7" r="5" fill="#7dd3fc"/>
+<text x="826.2" y="510.7" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Below 20 mAh segment</text>
+<circle cx="800.8" cy="562.2" r="5" fill="#7dd3fc"/>
+<text x="800.8" y="552.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">43% market share</text>
+<circle cx="769.2" cy="599.2" r="5" fill="#7dd3fc"/>
+<text x="769.2" y="589.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">China government</text>
+<circle cx="732.2" cy="630.8" r="5" fill="#7dd3fc"/>
+<text x="732.2" y="620.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">US$ 830 million</text>
+<circle cx="690.7" cy="656.2" r="5" fill="#7dd3fc"/>
+<text x="690.7" y="646.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">significant growth in the market</text>
+<circle cx="645.8" cy="674.8" r="5" fill="#7dd3fc"/>
+<text x="645.8" y="664.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Solid-state batteries</text>
+<circle cx="598.5" cy="686.2" r="5" fill="#7dd3fc"/>
+<text x="598.5" y="676.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">ideal for next-generation lithium-</text>
+<circle cx="550.0" cy="690.0" r="5" fill="#7dd3fc"/>
+<text x="550.0" y="680.0" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">U.S. Solid State Battery Market</text>
+<circle cx="501.5" cy="686.2" r="5" fill="#7dd3fc"/>
+<text x="501.5" y="676.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">emerge as a leading contributor in</text>
+<circle cx="454.2" cy="674.8" r="5" fill="#7dd3fc"/>
+<text x="454.2" y="664.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">a 40Ah all-solid-state battery</text>
+<circle cx="409.3" cy="656.2" r="5" fill="#7dd3fc"/>
+<text x="409.3" y="646.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">a new solid-state battery</text>
+<circle cx="367.8" cy="630.8" r="5" fill="#7dd3fc"/>
+<text x="367.8" y="620.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">40Ah all-solid-state battery</text>
+<circle cx="330.8" cy="599.2" r="5" fill="#7dd3fc"/>
+<text x="330.8" y="589.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">dry coating process</text>
+<circle cx="299.2" cy="562.2" r="5" fill="#7dd3fc"/>
+<text x="299.2" y="552.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">solid-state battery</text>
+<circle cx="273.8" cy="520.7" r="5" fill="#7dd3fc"/>
+<text x="273.8" y="510.7" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Honda</text>
+<circle cx="255.2" cy="475.8" r="5" fill="#7dd3fc"/>
+<text x="255.2" y="465.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">future EVs</text>
+<circle cx="243.8" cy="428.5" r="5" fill="#7dd3fc"/>
+<text x="243.8" y="418.5" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Samsung</text>
+<circle cx="240.0" cy="380.0" r="5" fill="#7dd3fc"/>
+<text x="240.0" y="370.0" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">global solid-state battery market</text>
+<circle cx="243.8" cy="331.5" r="5" fill="#7dd3fc"/>
+<text x="243.8" y="321.5" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">US$ 568.5 million</text>
+<circle cx="255.2" cy="284.2" r="5" fill="#7dd3fc"/>
+<text x="255.2" y="274.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">the leading region</text>
+<circle cx="273.8" cy="239.3" r="5" fill="#7dd3fc"/>
+<text x="273.8" y="229.3" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">solid-state innovation</text>
+<circle cx="299.2" cy="197.8" r="5" fill="#7dd3fc"/>
+<text x="299.2" y="187.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Electric Vehicles</text>
+<circle cx="330.8" cy="160.8" r="5" fill="#7dd3fc"/>
+<text x="330.8" y="150.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">by medium- to long-term revenue po</text>
+<circle cx="367.8" cy="129.2" r="5" fill="#7dd3fc"/>
+<text x="367.8" y="119.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Solid-State Battery Market Size (2</text>
+<circle cx="409.3" cy="103.8" r="5" fill="#7dd3fc"/>
+<text x="409.3" y="93.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">US$ 568.5 Mn</text>
+<circle cx="454.2" cy="85.2" r="5" fill="#7dd3fc"/>
+<text x="454.2" y="75.2" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">Market Value Forecast (2033F)</text>
+<circle cx="501.5" cy="73.8" r="5" fill="#7dd3fc"/>
+<text x="501.5" y="63.8" fill="#e5e7eb" font-family="Segoe UI, sans-serif" font-size="11" text-anchor="middle">US$ 9,444.3 Mn</text>
+</svg>

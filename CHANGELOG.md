@@ -37,12 +37,25 @@ All notable changes to this project are documented here. The format follows
   atomic budget reservations with release on success/failure.
 - Generated configuration reference (`docs/config.md`) with a drift test.
 - Docker image, compose stack with SearXNG, and `run.docker.yaml`.
+- Curated ten-case benchmark (`evals/benchmark.jsonl`) with authoritative domains and
+  reviewed atomic claims, the `scripts/run_benchmark.py` driver, and
+  `docs/benchmarks.md` for published numbers with hardware and exact commands.
+- `examples/sample-run/` — unedited Ollama/Qwen3-8B output (report, coverage, graph,
+  manifest) with a reproduction README.
+- Dashboard media in `docs/media/` (workspace, report, evidence, graph, telemetry) and a
+  looping GIF used in the README and docs home page.
+- `docker` CI job that validates `docker compose config`, builds the image, runs
+  `dr --help`/`dr init` inside it, starts the container, and probes `/api/health`.
 - CI matrix (Linux/Windows, Python 3.11–3.13), package build check, release workflow.
 - Community files: LICENSE, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue/PR templates.
 
 ### Changed
 
 - Version bumped to 0.3.0.
+- PyPI distribution renamed to `dr-research` (the `deepresearch` name was already taken);
+  the import package and CLI remain `dr`.
+- The dashboard reads the configured backend (`lmstudio`, `ollama`, `vllm`, `openai`,
+  `openrouter`) instead of hard-coding "LM Studio" in the health chip and inference card.
 - Full `ruff check` and `mypy src/dr` now pass and gate CI; pytest enforces 80% coverage
   (current ~83%, including optional export paths).
 - `py.typed` ships with the package, and README carries CI/Python/license badges.
@@ -55,6 +68,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Store connections are no longer shared across threads.
+- The dashboard shell and assets now revalidate (`Cache-Control: no-cache`) and asset URLs
+  carry the package version, so UI edits no longer hide behind a stale browser cache.
 - Embedding budget reservations are released on failure, so failed calls do not leak caps.
 - API keys reflected in model error responses are scrubbed before raising or logging.
 - `dr promote` rejects non-integer claim IDs cleanly (exit code 2).

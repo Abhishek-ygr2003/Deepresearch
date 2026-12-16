@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from dr import cli
+from dr import __version__, cli
 from dr.config import Config
 from dr.init_cmd import build_config, write_config
 from dr.web import create_app, notify_webhooks
@@ -48,6 +48,12 @@ def test_ui_mode_still_serves_dashboard(tmp_path):
         assert home.status_code == 200
         assert "Research workspace" in home.text
         assert client.get("/assets/app.js").status_code == 200
+        # The unhashed shell must revalidate, and asset URLs carry the package version.
+        assert "__DR_VERSION__" not in home.text
+        assert f"app.js?v={__version__}" in home.text
+        assert f"app.css?v={__version__}" in home.text
+        assert home.headers["cache-control"] == "no-cache"
+        assert client.get("/assets/app.js").headers["cache-control"] == "no-cache"
 
 
 def test_api_run_finishes_and_delivers_webhook_event(tmp_path, monkeypatch):

@@ -1,5 +1,5 @@
 [project]
-name = "deepresearch"
+name = "dr-research"
 version = "0.3.0"
 description = "Local deep-research engine driven by LM Studio, Ollama, or any OpenAI-compatible model"
 readme = "README.md"

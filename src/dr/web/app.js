@@ -115,13 +115,28 @@ function clearSelection() {
   $("#active-project").textContent = "Overview";
 }
 
+function providerLabel(backend) {
+  const labels = {
+    lmstudio: "LM Studio",
+    ollama: "Ollama",
+    vllm: "vLLM",
+    openai: "OpenAI",
+    openrouter: "OpenRouter",
+  };
+  return labels[backend] || "Model server";
+}
+
 function renderHealth(result) {
   const connected = Boolean(result.lm_studio?.ok);
-  const label = connected ? "LM Studio connected" : "LM Studio offline";
+  const provider = providerLabel(result.backend);
+  const label = connected ? `${provider} connected` : `${provider} offline`;
   $("#model-health").classList.toggle("offline", !connected);
   $("#model-health").innerHTML = `<span class="health-dot"></span><span>${label}</span>`;
+  $("#model-health").title = result.base_url || "";
   $("#system-state").textContent = connected ? "ONLINE" : "OFFLINE";
   $("#system-state").classList.toggle("offline", !connected);
+  const providerName = $("#system-provider");
+  if (providerName) providerName.textContent = provider;
   if (!connected && result.lm_studio?.error) $("#model-health").title = result.lm_studio.error;
 }
 

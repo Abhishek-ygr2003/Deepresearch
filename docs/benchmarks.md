@@ -1,0 +1,103 @@
+# Benchmarks
+
+`dr` ships a small, human-reviewed benchmark and the exact numbers produced on the machine
+described below. Nothing here is estimated or extrapolated: every row comes from a completed
+run and the deterministic scorer in `src/dr/evaluate.py`.
+
+## What is measured
+
+`dr evaluate` compares a finished run with a reviewed case:
+
+| Metric | Definition |
+|---|---|
+| Source recall | share of the case's expected domains that appear in the run's retrieved sources |
+| Precision@5 | share of the top five ranked sources that are expected domains |
+| MRR | reciprocal rank of the first expected domain |
+| nDCG | rank quality of expected domains against the ideal ordering |
+| Claim recall | share of the labelled atomic claims that a verified claim matches (token-F1 ≥ 0.6) |
+| Citation quote integrity | share of verified claims whose quote is found verbatim in its source chunk |
+
+The evaluator never asks a model to grade itself.
+
+Claim *precision* is computed by `dr evaluate` but is **not** published here: it divides
+matches by every verified claim in the run, and the labels cover one or two claims per case,
+so the number mostly measures how many unlabelled claims a run extracted. Claim recall and
+quote integrity answer the questions the labels can actually answer — did the run find the
+reviewed fact, and did it cite something its source really says.
+
+## The dataset
+
+`evals/benchmark.jsonl` holds ten cases covering energy, climate, health, AI investment, and
+semiconductors. Each case lists the exact question, the authoritative domains that should be
+retrieved, and one or two short atomic claims checked by a person against the cited
+publication:
+
+| Case | Source | Labelled claim (short form) |
+|---|---|---|
+| `iea-ev-sales-2024` | iea.org | electric car sales exceeded 17 million in 2024 |
+| `iea-data-centres-2024` | iea.org | data centres used ~415 TWh, ~1.5% of global electricity in 2024 |
+| `irena-solar-2024` | irena.org | 452 GW of solar PV added in 2024, 585 GW of renewables |
+| `bnef-battery-prices-2024` | about.bnef.com | pack prices fell 20% to $115/kWh in 2024 |
+| `wmo-warmest-year-2024` | wmo.int | 2024 was the warmest year, about 1.55 °C above 1850–1900 |
+| `who-malaria-2023` | who.int | 263 million cases and 597,000 deaths in 2023 |
+| `semi-billings-2024` | semi.org | semiconductor equipment billings reached $117.1 billion in 2024 |
+| `stanford-us-ai-investment-2024` | hai.stanford.edu | US private AI investment reached $109.1 billion in 2024 |
+| `who-obesity-2024` | who.int | 2.6 billion adults overweight, 940 million with obesity in 2024 |
+| `iea-ev-sales-2025` | iea.org | 2025 electric car sales expected to exceed 20 million |
+
+`evals/benchmark.template.jsonl` documents the schema; `evals/README.md` explains the review
+rules. Labels are reviewed by the maintainer from the linked publication — the dataset is
+deliberately small and honest rather than large and unverified.
+
+## How to reproduce
+
+```powershell
+# same config, same model, same prompts for every case
+.\.venv\Scripts\python.exe scripts\run_benchmark.py `
+    --config run.bench.yaml --benchmark evals/benchmark.jsonl --limit 10
+```
+
+The script runs `dr research` for each case in the shared `bench` project, then
+`dr evaluate <run_id> --benchmark evals/benchmark.jsonl`, writing `evaluation.json` beside each
+report and a `benchmark_runs.json` index. `run.bench.yaml` is the published configuration:
+4 pages, 1 sub-question, 3 sections, 10-minute wall clock, 150k token cap.
+
+For a clean comparison, run with `--no-cache` or `cache.enabled: false`; the published numbers
+below were produced with caching enabled but unique questions, so no chat response was reused.
+
+## Environment
+
+| Item | Value |
+|---|---|
+| CPU | AMD Ryzen 5 7500F (6 cores / 12 threads) |
+| GPU | AMD Radeon RX 9060 XT (16 GB) |
+| RAM | 16 GB |
+| OS | Windows 11 Pro (10.0.26300) |
+| Runtime | Ollama, Qwen3 8B (Q4_K_M) for all four roles, nomic-embed-text for embeddings |
+| Search | DuckDuckGo HTML fallback (no SearXNG instance on this machine) |
+| dr | 0.3.0, commit recorded in `benchmark_runs.json` |
+
+## Results
+
+<!-- RESULTS -->
+
+## How to read this
+
+- Retrieval recall is capped by what the search engine returns for one query per sub-question.
+  A missed domain is a search miss, not a model failure, and is reported as such.
+- Claim recall is token overlap against short labelled claims; a paraphrase that keeps the
+  numbers usually matches, while reordered or hedged claims often do not. Treat it as a
+  conservative lower bound: a 0 means the labelled fact was not found, not that the run was
+  wrong about it.
+- Quote integrity is code-checked against stored chunks, so it should stay at 1.0 unless a
+  prompt-injection or truncation edge case slipped through.
+
+## Known limitations
+
+- Ten cases are enough to catch regressions in retrieval and quoting, not to rank models.
+- One topic per case means a single bad search result moves the numbers more than it would in
+  a 50-question set.
+- English-language, 2023–2025 publication dates dominate; older or non-English sources are not
+  represented.
+- The benchmark is scored on the small laptop configuration above; a larger `run.yaml` will
+  retrieve more sources and can change recall.

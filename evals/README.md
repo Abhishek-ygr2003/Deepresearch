@@ -18,5 +18,23 @@ recall and F1 against the labelled claims; and quote-to-chunk integrity. Exact g
 quality depends on the review quality and topic coverage of the dataset. Grow the set toward
 30–50 questions across different topics before making broad quality claims.
 
+## What ships here
+
+- `benchmark.jsonl` — ten reviewed cases (energy, climate, health, AI investment,
+  semiconductors), each with authoritative domains and one or two atomic claims checked
+  against the cited publication.
+- `benchmark.template.jsonl` — the schema, for adding your own cases.
+- `scripts/run_benchmark.py` — runs every case with one config, then scores each run and
+  writes `benchmark_runs.json`.
+- `../docs/benchmarks.md` — the published numbers, hardware, exact command, and limitations.
+
+Reproduce the published numbers:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_benchmark.py `
+    --config run.bench.yaml --benchmark evals/benchmark.jsonl --limit 10
+```
+
 The evaluator intentionally has no built-in pseudo-ground-truth dataset. Curate and review
 the benchmark for the domains the project is expected to research.
+

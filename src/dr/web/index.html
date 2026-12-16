@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>DeepResearch · Local research workspace</title>
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/app.css?v=__DR_VERSION__">
 </head>
 <body>
   <div class="app-shell">
@@ -28,7 +28,7 @@
       <header class="topbar">
         <div class="crumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="active-project">Overview</strong></div>
         <div class="topbar-right">
-          <div class="model-health" id="model-health"><span class="health-dot"></span><span>Checking LM Studio</span></div>
+          <div class="model-health" id="model-health"><span class="health-dot"></span><span>Checking model server</span></div>
           <button class="icon-button" id="refresh-button" title="Refresh workspace" aria-label="Refresh workspace">↻</button>
         </div>
       </header>
@@ -42,7 +42,7 @@
           </div>
           <div class="system-card">
             <span class="system-glyph">◉</span>
-            <div><span class="eyebrow">INFERENCE</span><strong>LM Studio</strong><small>Local models · local data</small></div>
+            <div><span class="eyebrow">INFERENCE</span><strong id="system-provider">Model server</strong><small>Local models · local data</small></div>
             <span class="system-state" id="system-state">CHECKING</span>
           </div>
         </div>
@@ -104,6 +104,6 @@
     </main>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script src="/assets/app.js" defer></script>
+  <script src="/assets/app.js?v=__DR_VERSION__" defer></script>
 </body>
 </html>

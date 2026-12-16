@@ -11,6 +11,10 @@ token/fetch ledger.
 It runs against LM Studio, Ollama, vLLM, OpenRouter, or any OpenAI-compatible
 endpoint. No cloud LLM API is required.
 
+![The dr ui workspace: recent runs, a completed investigation, its cited report, claim
+evidence, the claim graph, and the per-phase telemetry
+table.](media/demo.gif)
+
 ## Why it is different
 
 - **Budget gate before dispatch** - wall-clock, page, and token caps are checked

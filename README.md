@@ -14,6 +14,9 @@ claim graph, **rejected-claims appendix**, and a full token/fetch ledger.
 Runs against LM Studio, Ollama, vLLM, or any OpenAI-compatible endpoint. No cloud LLM API
 is required.
 
+![The `dr ui` workspace: recent runs, a completed investigation, its cited report, claim
+evidence, the claim graph, and the per-phase telemetry table.](docs/media/demo.gif)
+
 ## Why it is different
 
 - **Budget gate before dispatch** — wall-clock, page, and token caps are checked before
@@ -169,7 +172,16 @@ dr evaluate <run_id> --benchmark evals/benchmark.jsonl
 
 It reports source recall, precision@k, MRR, nDCG, claim precision/recall/F1, and
 quote-to-chunk integrity; results are saved beside the report as `evaluation.json`. The
-repository ships a schema template, not fabricated labels.
+repository ships ten reviewed cases in `evals/benchmark.jsonl`, the runner in
+`scripts/run_benchmark.py`, and [the real numbers with hardware and exact
+commands](docs/benchmarks.md). Scores are only published for runs that were actually
+executed.
+
+## Real run
+
+[`examples/sample-run/`](examples/sample-run/) holds the unedited output of
+`run.sample.yaml` on a local machine — report, coverage, claim graph, and manifest — for a
+question answered by Qwen3 8B on Ollama in 10 minutes.
 
 ## Tests
 

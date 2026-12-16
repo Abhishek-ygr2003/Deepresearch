@@ -36,6 +36,7 @@ nav:
   - HTTP API and webhooks: api.md
   - Security: security.md
   - Evaluation: evaluation.md
+  - Benchmarks: benchmarks.md
   - Troubleshooting and FAQ: troubleshooting.md
   - Development: development.md
 

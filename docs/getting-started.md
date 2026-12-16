@@ -70,6 +70,17 @@ dr ui -c run.yaml                      # http://127.0.0.1:8765
 dr serve -c run.yaml --api-only        # JSON API without mounting the dashboard
 ```
 
+The dashboard shows the pipeline phases, budget use, the cited report, per-claim evidence
+with the verifier's reason, the claim graph, the event timeline, and the evaluation tab.
+The header chip names the backend that `run.yaml` points at, and the whole UI is served
+from localhost only.
+
+![Workspace, report, evidence, timeline, and graph views in dr ui](media/demo.gif)
+
+The screenshots come from the run archived in
+[`examples/sample-run/`](https://github.com/Abhishek-ygr2003/Deepresearch/tree/main/examples/sample-run):
+Qwen3 8B on Ollama, DuckDuckGo search, 10 minutes, 5 sources.
+
 ## Commands
 
 | Command | Purpose |

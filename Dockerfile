@@ -21,5 +21,5 @@ USER dr
 VOLUME ["/data"]
 EXPOSE 8765
 
-ENTRYPOINT ["dr"]
-CMD ["ui", "-c", "/config/run.yaml", "--data-dir", "/data", "--host", "0.0.0.0", "--port", "8765"]
+ENTRYPOINT ["dr", "--data-dir", "/data"]
+CMD ["ui", "-c", "/config/run.yaml", "--host", "0.0.0.0", "--port", "8765"]

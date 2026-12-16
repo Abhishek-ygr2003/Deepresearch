@@ -85,3 +85,46 @@ jobs:
         with:
           name: dist
           path: dist/
+
+  docker:
+    name: Docker image smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose file
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Build image
+        run: docker build -t deepresearch:ci .
+
+      - name: CLI runs inside the image
+        run: docker run --rm deepresearch:ci --help
+
+      - name: Generate a container config
+        run: |
+          mkdir -p /tmp/dr-config
+          docker run --rm --user root \
+            -v /tmp/dr-config:/config \
+            --entrypoint dr deepresearch:ci \
+            init --backend ollama -o /config/run.yaml --force
+
+      - name: Serve and probe /api/health
+        run: |
+          docker run -d --name dr-ci \
+            -p 127.0.0.1:8765:8765 \
+            -v /tmp/dr-config:/config:ro \
+            deepresearch:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/api/health; then
+              echo
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8765/api/health
+          curl -fsS http://127.0.0.1:8765/ > /tmp/index.html
+          grep -qi "dr" /tmp/index.html
+          docker logs dr-ci
+          docker rm -f dr-ci
+

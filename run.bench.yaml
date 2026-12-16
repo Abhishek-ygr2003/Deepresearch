@@ -1,0 +1,45 @@
+run:
+  question: "How many electric cars were sold globally in 2024, and what share of total car sales did they represent?"
+  project: bench
+  deliverable: { kind: report, sections: 3, length: short, audience: technical }
+
+# Bench configuration: same model and prompts for every case, small enough to finish
+# on a laptop inside the wall-clock cap. Change one field at a time when comparing.
+budget:
+  wall_clock_min: 10
+  max_pages: 4
+  max_tokens: 150_000
+  max_subquestions: 1
+  soft_stop_ratio: 0.9
+
+concurrency:
+  fetches: 3
+  searches: 4
+
+quality:
+  max_source_tier: 3
+  min_extract_chars: 400
+  min_claim_relevance: 0.65
+
+models:
+  planner:    qwen3:8b
+  extractor:  qwen3:8b
+  writer:     qwen3:8b
+  verifier:   qwen3:8b
+  embedder:   nomic-embed-text:latest
+  reranker:   ""
+  base_url:   http://127.0.0.1:11434/v1
+  backend:    ollama
+  json_schema: false
+  context_window: 32768
+  temperature: 0.2
+  request_timeout_s: 300
+
+search:
+  backend: auto
+  searxng_url: http://127.0.0.1:8080
+  results_per_query: 4
+  timeout_s: 20
+
+paths:
+  data_dir: data

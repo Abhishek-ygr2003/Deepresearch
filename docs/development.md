@@ -51,6 +51,33 @@ Highlights:
 `scripts/gen_config_docs.py`. `tests/test_config_docs.py` fails if the committed
 file drifts. Run the script after changing any config field or description.
 
+## Releasing
+
+The distribution name on PyPI is **`dr-research`** (the plain `deepresearch` name was already
+taken when this release was prepared). The import package and console script stay `dr`, so
+installs run `pip install dr-research` and the command is still `dr`.
+
+Publishing uses PyPI trusted publishing, so no API token is stored in the repo:
+
+1. On PyPI, add a *pending publisher* for the project `dr-research` with
+   owner `Abhishek-ygr2003`, repository `Deepresearch`, workflow `release.yml`, and
+   environment `release`.
+2. The GitHub `release` environment already exists; add required reviewers there if you
+   want a manual gate. `release.yml` requests `id-token: write` and runs
+   `pypa/gh-action-pypi-publish`.
+3. Push a tag: `git tag v0.3.0 && git push origin v0.3.0`. The workflow builds the wheel,
+   publishes it, and opens the GitHub release.
+
+Unless the tag is pushed, `pip install dr-research` will not resolve yet — the README only
+documents the editable install until the first publish lands.
+
+## Docker
+
+`Dockerfile` and `docker-compose.yml` are exercised by the `docker` CI job: it validates the
+compose file, builds the image, runs `dr --help` inside it, generates a config, starts the
+container, and probes `/api/health`. Local `docker compose up --build` additionally needs a
+model endpoint reachable from the container (`host.docker.internal` on Docker Desktop).
+
 ## Project layout
 
 ```
