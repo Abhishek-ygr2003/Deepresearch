@@ -43,6 +43,9 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - Version bumped to 0.3.0.
+- Full `ruff check` and `mypy src/dr` now pass and gate CI; pytest enforces 80% coverage
+  (current ~83%, including optional export paths).
+- `py.typed` ships with the package, and README carries CI/Python/license badges.
 - `pyproject.toml` now declares license, authors, classifiers, project URLs, and dev extras.
 - The UI error message no longer points at a non-existent `ui` extra.
 - Extractor, verifier, and writer prompts explicitly treat source material as untrusted data.
@@ -55,6 +58,10 @@ All notable changes to this project are documented here. The format follows
 - Embedding budget reservations are released on failure, so failed calls do not leak caps.
 - API keys reflected in model error responses are scrubbed before raising or logging.
 - `dr promote` rejects non-integer claim IDs cleanly (exit code 2).
+- Golden E2E fixture pages/PDF are committed (ignore rules anchored, PDFs marked binary),
+  fixing the Windows CI failure where the fixture site was silently absent.
+- `dr resume`, `dr status <id>`, and `dr evaluate` exit cleanly when the run is missing.
+- The writer's final fallback now returns the full six-value contract instead of five.
 
 ## [0.2.0] - 2026-12-10
 

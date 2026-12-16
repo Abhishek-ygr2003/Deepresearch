@@ -3,10 +3,10 @@
 import json
 
 import pytest
+from fixtures.model_server import Reply
 
 from dr.config import load_config
 from dr.llm import LLM, LLMError
-from fixtures.model_server import Reply
 
 
 def _cfg(server, **model_overrides):

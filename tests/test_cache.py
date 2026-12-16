@@ -1,9 +1,10 @@
 """SQLite response/embedding caches in LLM and Store."""
 
+from fixtures.model_server import deterministic_embedding
+
 from dr.config import load_config
 from dr.llm import LLM
 from dr.store import Store
-from fixtures.model_server import deterministic_embedding
 
 
 def _cfg_for(server):

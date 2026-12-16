@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Iterator
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from ..claims import extract_for_project
 from ..clean.chunk import chunk_text, est_tokens, sha_of
@@ -35,7 +36,7 @@ def _batch_entries(
         yield batch
 
 
-def run(ctx: "Ctx") -> None:
+def run(ctx: Ctx) -> None:
     cfg = ctx.cfg
     store = ctx.store
     pages = [p for p in store.run_pages(ctx.run_id).get("fetched", []) if p.get("sha")]
@@ -72,8 +73,10 @@ def run(ctx: "Ctx") -> None:
                 "skipping the incomplete batch"
             )
             batch_vectors = []
-        for (page_index, piece_index, _), vector in zip(batch, batch_vectors):
-            vectors[(page_index, piece_index)] = vector
+        for (page_index, piece_index, _), batch_vector in zip(
+            batch, batch_vectors, strict=False
+        ):
+            vectors[(page_index, piece_index)] = batch_vector
 
     total_chunks = total_dups = 0
     for page_index, (page, pieces) in enumerate(prepared):

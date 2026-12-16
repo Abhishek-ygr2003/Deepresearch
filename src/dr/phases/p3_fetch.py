@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from ..pipeline import Ctx
 
 
-def run(ctx: "Ctx") -> None:
+def run(ctx: Ctx) -> None:
     cfg = ctx.cfg
     store = ctx.store
     candidates = store.candidates(ctx.run_id)

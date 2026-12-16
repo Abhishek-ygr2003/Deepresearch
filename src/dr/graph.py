@@ -6,6 +6,7 @@ import math
 import re
 from pathlib import Path
 from typing import Any
+
 # escape() only serializes text; this module does not parse untrusted XML.
 from xml.sax.saxutils import escape  # nosec B406
 
@@ -165,7 +166,7 @@ def export_svg(store, project: str, path: str | Path, max_nodes: int = 40) -> Pa
         '<rect width="100%" height="100%" fill="#0f1115"/>',
         '<g stroke="#4a5568" stroke-width="1">',
     ]
-    for src, dst, rel, retired in edges:
+    for src, dst, _rel, retired in edges:
         if src not in keep or dst not in keep:
             continue
         x1, y1 = pos[src]

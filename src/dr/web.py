@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
@@ -545,7 +545,9 @@ def create_app(data_dir: str | Path | None = None,
         from .exports import export_report
 
         try:
-            content, media_type = export_report(report, file_format)
+            content, media_type = export_report(
+                report, cast(Literal["pdf", "docx", "pptx"], file_format)
+            )
         except ImportError as exc:
             raise HTTPException(
                 status_code=503,

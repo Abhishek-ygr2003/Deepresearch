@@ -1,6 +1,6 @@
 """Unit tests for the budget Gate, using a stub store (plus one real-store check)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -37,7 +37,7 @@ class StubStore:
 
 def make_gate(store, **cfg_kw):
     cfg = BudgetCfg(wall_clock_min=60, max_pages=10, max_tokens=1000, soft_stop_ratio=0.8, **cfg_kw)
-    return Gate(store, "run-1", cfg, started_at=datetime.now(timezone.utc))
+    return Gate(store, "run-1", cfg, started_at=datetime.now(UTC))
 
 
 @pytest.mark.parametrize(

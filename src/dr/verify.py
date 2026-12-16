@@ -128,7 +128,7 @@ def _apply(store, claim_id: int, status: str, reason: str, ts: str) -> None:
     )
 
 
-def verify_for_project(ctx: "Ctx", *, max_claims: int | None = None) -> dict[str, int]:
+def verify_for_project(ctx: Ctx, *, max_claims: int | None = None) -> dict[str, int]:
     """Verify every project claim that still has status 'reported'."""
     store = ctx.store
     project = ctx.cfg.run.project

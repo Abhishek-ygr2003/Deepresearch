@@ -50,7 +50,7 @@ def _area_queries(area: str) -> list[str]:
     return [query for query in dict.fromkeys((first, second)) if query]
 
 
-def run(ctx: "Ctx") -> None:
+def run(ctx: Ctx) -> None:
     existing = ctx.store.subquestions(ctx.run_id)
     if existing:
         ctx.log(f"  {len(existing)} subquestions already stored, skipping planning")

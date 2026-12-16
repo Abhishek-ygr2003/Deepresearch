@@ -9,10 +9,10 @@ This folder is the working plan for taking `dr` from "impressive portfolio proje
 |---|---|
 | Version | `0.3.0` (`pyproject.toml`) |
 | Code | ~7,000 LOC across `src/dr/` (47 Python files) |
-| Tests | 253 passed, 2 skipped in ~18s |
-| Git | committed and pushed through `63041ed`; fixture-fix + handoff commits on top |
+| Tests | 294 passed in ~29s, ~83% line+branch coverage |
+| Git | committed and pushed; fixture-fix + handoff + quality commits on top of `63041ed` |
 | License | MIT |
-| CI | GitHub Actions matrix (Linux 3.11–3.13, Windows 3.12, package build, docs build); green for `6b25f4f`; `63041ed` Windows failure fixed by committing `tests/fixtures/site/` |
+| CI | GitHub Actions matrix (Linux 3.11–3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gate; green for `d763685` |
 | Container | Dockerfile + compose with SearXNG (not yet build-tested — no Docker here) |
 | Distribution | not on PyPI; wheel installs cleanly in a fresh venv |
 | Docs | MkDocs Material site builds with `--strict` |
@@ -34,7 +34,7 @@ This folder is the working plan for taking `dr` from "impressive portfolio proje
 - [x] `dr init` produces a working config for Ollama, LM Studio, vLLM, or any OpenAI-compatible endpoint (also OpenRouter)
 - [ ] `dr doctor` diagnoses the 10 most common setup failures with fixes
 - [ ] A new user gets a cited report in under 10 minutes following the README
-- [ ] CI green, coverage ≥ 80% on core modules, no P0 security findings
+- [x] CI green, coverage ≥ 80% on core modules, no P0 security findings
 - [x] Config reference is generated from the pydantic models and cannot drift
 - [ ] One committed sample run (report + coverage + graph + manifest) and a 60s demo GIF
 - [x] LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, issue templates, changelog

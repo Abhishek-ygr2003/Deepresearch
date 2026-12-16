@@ -1,5 +1,9 @@
 # dr — Local Deep-Research Engine
 
+[![CI](https://github.com/Abhishek-ygr2003/Deepresearch/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhishek-ygr2003/Deepresearch/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Local, budgeted deep research that shows its receipts.
 
 Give it a question. It plans sub-questions, searches the web (SearXNG or DuckDuckGo),
@@ -174,11 +178,14 @@ pip install -e ".[test]"
 python -m pytest -q
 ```
 
-The suite is model-free and network-free: 253 passed, 2 skipped (optional export extras)
-on Python 3.12. It runs a scripted in-process fake model server with deterministic
-embeddings and fault injection, a golden end-to-end run over a local fixture site, an
+The suite is model-free and network-free: 294 passed, with ~83% line+branch coverage.
+
+It runs a scripted in-process fake model server with deterministic embeddings and fault
+injection, a golden end-to-end run over a local fixture site, an
 SSRF/injection/secret-redaction security suite, and provider, cache, migration, prompt,
-and API-only server tests.
+search/fetch/recall, vector-store, reranker, doctor, and API-only server tests. Two
+optional export tests skip when `reportlab`/`python-docx` are not installed
+(`pip install -e ".[test,exports]"` runs them; CI installs them).
 
 For real-model checks, run `python scripts/smoke.py` and `dr research`.
 

@@ -7,6 +7,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -158,7 +159,7 @@ def extract_pdf(data: bytes) -> tuple[str, dict]:
         "pages_trimmed": pages_trimmed,
     }
     try:
-        info = reader.metadata or {}
+        info: dict[Any, Any] = reader.metadata or {}
         meta.update({
             "title": _clean_title(str(info.get("/Title") or "")),
             "published_date": _pdf_date(info.get("/CreationDate")),

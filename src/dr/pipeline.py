@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from time import perf_counter
-from typing import Any, Callable
+from typing import Any
 
 from .budget import BudgetExceeded, Gate, Stopped
 from .config import Config
@@ -22,7 +23,7 @@ from .tools.search import Search
 from .vstore import VStore
 
 PHASES = ("p0", "p1", "p2", "p3", "p4", "p5", "p6")
-PHASE_FNS: dict[str, Callable[["Ctx"], None]] = {
+PHASE_FNS: dict[str, Callable[[Ctx], None]] = {
     "p0": p0_intake.run,
     "p1": p1_plan.run,
     "p2": p2_find.run,
@@ -72,6 +73,7 @@ class Ctx:
     run: dict[str, Any]
     log: Callable[[str], None]
     reranker: CrossEncoderReranker | None = None
+    budget_limited: bool = False
 
 
 def _missing_claims(store: Store, project: str) -> bool:
@@ -128,7 +130,7 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
     backfill = (finished or reset_clock) and (need_claims or need_verify or need_report
                                              or unfinished_phase)
     # Backfilling an already-finished corpus is new work: its original wall clock expired long ago.
-    started = datetime.now(timezone.utc) if (backfill or reset_clock) else datetime.fromisoformat(run["created_at"])
+    started = datetime.now(UTC) if (backfill or reset_clock) else datetime.fromisoformat(run["created_at"])
     gate = Gate(store, run_id, cfg.budget, started)
     manifest = json.loads(run.get("manifest_json") or "{}")
     manifest["execution_started_at"] = started.isoformat()
@@ -163,7 +165,7 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
                 gate.check_phase(phase)
                 active_phase = phase
                 store.set_phase(run_id, phase)
-                started = perf_counter()
+                phase_started = perf_counter()
                 store.add_event(run_id, "phase_started", PHASE_LABELS[phase], phase=phase)
                 emit(f"[{phase}] {PHASE_LABELS[phase]}")
                 try:
@@ -172,14 +174,14 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
                     }):
                         PHASE_FNS[phase](ctx)
                 except Exception as exc:
-                    duration = int((perf_counter() - started) * 1000)
+                    duration = int((perf_counter() - phase_started) * 1000)
                     store.add_event(
                         run_id, "phase_failed", f"{type(exc).__name__}: {exc}",
                         phase=phase, duration_ms=duration,
                         attributes={"exception.type": type(exc).__name__},
                     )
                     raise
-                duration = int((perf_counter() - started) * 1000)
+                duration = int((perf_counter() - phase_started) * 1000)
                 store.add_event(run_id, "phase_finished", PHASE_LABELS[phase],
                                 phase=phase, duration_ms=duration)
             if getattr(ctx, "budget_limited", False):

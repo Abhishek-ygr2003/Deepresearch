@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any
 
 from ..brief import parse_brief
 from ..claims import claim_stats
-from ..graph import build as build_graph, export_graphml, export_svg, top_hubs
+from ..graph import build as build_graph
+from ..graph import export_graphml, export_svg, top_hubs
 from ..prompting import prompt_info
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ def _reason_label(reason: str | None) -> str:
     return reason
 
 
-def write_outputs(ctx: "Ctx", status: str, error: str | None = None) -> dict[str, Any]:
+def write_outputs(ctx: Ctx, status: str, error: str | None = None) -> dict[str, Any]:
     out_dir = ctx.paths.run_dir(ctx.run_id)
     counts = ctx.store.counts(ctx.run_id)
     gate = ctx.gate.snapshot()

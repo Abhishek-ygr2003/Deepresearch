@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from ..pipeline import Ctx
 
 
-def run(ctx: "Ctx") -> None:
+def run(ctx: Ctx) -> None:
     question = ctx.cfg.run.question.strip()
     if not question:
         raise ValueError("run.question is empty: pass --question or set it in run.yaml")

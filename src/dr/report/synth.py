@@ -56,7 +56,7 @@ def _claims(store, project: str) -> list[dict[str, Any]]:
 
 
 def _cos(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=False))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
@@ -78,7 +78,7 @@ def _assign_by_words(claims, subquestions) -> dict[int, list[dict[str, Any]]]:
     return buckets
 
 
-def _assign(claims, subquestions, ctx: "Ctx") -> dict[int, list[dict[str, Any]]]:
+def _assign(claims, subquestions, ctx: Ctx) -> dict[int, list[dict[str, Any]]]:
     """Each claim goes to the subquestion it is closest to, so sections cover the plan."""
     if not claims or not subquestions:
         return {}
@@ -106,7 +106,7 @@ def _assign(claims, subquestions, ctx: "Ctx") -> dict[int, list[dict[str, Any]]]
         return _assign_by_words(claims, subquestions)
 
     buckets: dict[int, list[dict[str, Any]]] = {i: [] for i in range(len(subquestions))}
-    for claim, vector in zip(claims, claim_vecs):
+    for claim, vector in zip(claims, claim_vecs, strict=False):
         scores = [_cos(vector, q) for q in question_vecs]
         best = max(range(len(scores)), key=lambda i: scores[i])
         if scores[best] >= ctx.cfg.quality.min_claim_relevance:
@@ -178,7 +178,7 @@ def _fallback(claims: list[dict[str, Any]], limit: int = 8) -> str:
     return "\n".join(lines)
 
 
-def _call(ctx: "Ctx", question: str, focus: str, claims: list[dict[str, Any]],
+def _call(ctx: Ctx, question: str, focus: str, claims: list[dict[str, Any]],
           *, continuation: bool) -> tuple[str, str, list[str], list[str], bool, bool]:
     allowed = {c["evidence_id"] for c in claims}
     if getattr(ctx, "budget_limited", False):
@@ -219,10 +219,10 @@ def _call(ctx: "Ctx", question: str, focus: str, claims: list[dict[str, Any]],
             return title, body, used, unknown, not complete, False
         user += ("\nYour reply had no valid citation. Cite at least one claim id, "
                  "for example [EV-00001], in every sentence. Return the section again.")
-    return "", "", [], [], True
+    return "", "", [], [], True, False
 
 
-def _section(ctx: "Ctx", question: str, focus: str,
+def _section(ctx: Ctx, question: str, focus: str,
              claims: list[dict[str, Any]]) -> tuple[str, str, list[str], int, int]:
     title = ""
     bodies: list[str] = []
@@ -236,7 +236,10 @@ def _section(ctx: "Ctx", question: str, focus: str,
         batch = queue.pop(0)
         continuation = (len(bodies) > 0)
         if budget_limited:
-            title_part, body, used, bad, fallback = "", "", [], [], True
+            title_part, body = "", ""
+            used: list[str] = []
+            bad: list[str] = []
+            fallback = True
             budget_hit = True
         else:
             title_part, body, used, bad, fallback, budget_hit = _call(
@@ -279,7 +282,7 @@ def _source_of(claim: dict[str, Any]) -> str:
     return parts[2] if len(parts) > 2 else "unknown"
 
 
-def write_report(ctx: "Ctx") -> dict[str, Any]:
+def write_report(ctx: Ctx) -> dict[str, Any]:
     store = ctx.store
     project = ctx.cfg.run.project
     question = parse_brief(ctx.cfg.run.question).question or ctx.cfg.run.question.strip()
@@ -399,15 +402,17 @@ def write_report(ctx: "Ctx") -> dict[str, Any]:
         bucket = buckets.get(index, [])
         if not bucket:
             continue
-        title, body, used, bad, fallback = _section(ctx, question, subquestion["question"], bucket)
+        title, body, section_used, section_unknown, section_fallbacks = _section(
+            ctx, question, subquestion["question"], bucket
+        )
         stats["budget_limited"] = bool(
             stats["budget_limited"] or getattr(ctx, "budget_limited", False)
         )
-        stats["unknown_citations"] += bad
-        stats["fallbacks"] += fallback
+        stats["unknown_citations"] += section_unknown
+        stats["fallbacks"] += section_fallbacks
         stats["used_in_prose"] += len(bucket)
         section_count += 1
-        cited_all.update(used)
+        cited_all.update(section_used)
         body_parts.append(f"## {section_count}. {title}\n\n{body}")
 
     # --- contested claims: code-built table, both sides kept
@@ -523,7 +528,7 @@ def write_report(ctx: "Ctx") -> dict[str, Any]:
         previous_policy = {
             key: profiles[0][key] for key in policy_keys
         }
-        for earlier, later in zip(profiles, profiles[1:]):
+        for _earlier, later in zip(profiles, profiles[1:], strict=False):
             next_policy = {key: later[key] for key in policy_keys}
             if next_policy != previous_policy and later["prior_claims"]:
                 mixed_claims = max(mixed_claims, later["prior_claims"])
@@ -543,7 +548,7 @@ def write_report(ctx: "Ctx") -> dict[str, Any]:
         f"{failed_chunks} chunks failed, and {skipped_chunks} lower-ranked chunks skipped.",
         extraction_policy,
         salvage_line,
-        f"- Every claim passed a code check that its quote exists in the stored chunk.",
+        "- Every claim passed a code check that its quote exists in the stored chunk.",
         verification_line,
         f"- {len(prose)} relevant supported claims are used in findings; {len(out_of_scope)} "
         "supported but lower-relevance claims are listed separately.",

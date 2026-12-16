@@ -1,7 +1,7 @@
 """Concurrency tests: thread-local connections and atomic budget reservations."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Barrier
 
 from dr.budget import BudgetExceeded, Gate
@@ -47,7 +47,7 @@ def test_reservations_never_overshoot_the_cap(tmp_path):
     try:
         run_id = store.new_run("project", "question", {})
         cfg = BudgetCfg(max_tokens=1000)
-        gate = Gate(store, run_id, cfg, datetime.now(timezone.utc))
+        gate = Gate(store, run_id, cfg, datetime.now(UTC))
         workers = 20
         barrier = Barrier(workers)
 
@@ -76,7 +76,7 @@ def test_release_after_record_clears_reservation_and_keeps_ledger(tmp_path):
     store = Store(tmp_path / "test.sqlite")
     try:
         run_id = store.new_run("project", "question", {})
-        gate = Gate(store, run_id, BudgetCfg(max_tokens=1000), datetime.now(timezone.utc))
+        gate = Gate(store, run_id, BudgetCfg(max_tokens=1000), datetime.now(UTC))
 
         reservation = gate.check_llm(400, 100, "p1")
         assert reservation is not None
@@ -100,7 +100,7 @@ def test_llm_releases_reservation_when_the_call_fails(tmp_path, monkeypatch):
     try:
         run_id = store.new_run("project", "question", {})
         cfg = load_config(None)
-        gate = Gate(store, run_id, cfg.budget, datetime.now(timezone.utc))
+        gate = Gate(store, run_id, cfg.budget, datetime.now(UTC))
         llm = LLM(cfg.models, gate)
 
         def fail(payload):
@@ -123,7 +123,7 @@ def test_check_llm_refusal_leaves_no_reservation(tmp_path):
     store = Store(tmp_path / "test.sqlite")
     try:
         run_id = store.new_run("project", "question", {})
-        gate = Gate(store, run_id, BudgetCfg(max_tokens=100), datetime.now(timezone.utc))
+        gate = Gate(store, run_id, BudgetCfg(max_tokens=100), datetime.now(UTC))
         try:
             gate.check_llm(200, 0, "p4")
         except BudgetExceeded:

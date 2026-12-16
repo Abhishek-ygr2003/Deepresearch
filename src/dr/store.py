@@ -6,10 +6,11 @@ import json
 import sqlite3
 import threading
 import uuid
+from collections.abc import Iterable
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -192,7 +193,7 @@ SCHEMA_VERSION = 2
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Store:
@@ -416,7 +417,7 @@ class Store:
                 "INSERT INTO subquestions (run_id, ordinal, question, queries_json) VALUES (?,?,?,?)",
                 (run_id, i, item["question"], json.dumps(item.get("queries", []))),
             )
-            ids.append(int(cur.lastrowid))
+            ids.append(int(cur.lastrowid or 0))
         self.conn.commit()
         return ids
 
@@ -452,7 +453,7 @@ class Store:
             (project, url, canon_url, domain, tier, title, now()),
         )
         self.conn.commit()
-        return int(cur.lastrowid), True
+        return int(cur.lastrowid or 0), True
 
     def page(self, page_id: int) -> dict[str, Any] | None:
         row = self.conn.execute("SELECT * FROM pages WHERE id = ?", (page_id,)).fetchone()
@@ -487,7 +488,7 @@ class Store:
              json.dumps(attributes or {}, default=str)),
         )
         self.conn.commit()
-        return int(cur.lastrowid)
+        return int(cur.lastrowid or 0)
 
     def events(self, run_id: str, *, after: int = 0, limit: int = 200) -> list[dict[str, Any]]:
         rows = self.conn.execute(
@@ -616,7 +617,7 @@ class Store:
                 (run_id, phase, est_in, est_out, now()),
             )
             conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
         except sqlite3.Error:
             conn.rollback()
             raise

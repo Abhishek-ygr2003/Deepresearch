@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 from pathlib import Path
+from typing import Any
 
 PROMPT_DIR = Path(__file__).with_name("prompts")
 
@@ -52,8 +53,8 @@ def resolve_prompt(cfg: object, role: str, task: str, default: str) -> str:
     return default
 
 
-def list_prompts(directory: str | Path | None = None) -> list[dict[str, str]]:
-    items: list[dict[str, str]] = []
+def list_prompts(directory: str | Path | None = None) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
     for role, tasks in PROMPT_TASKS.items():
         for task in tasks:
             path = prompt_path(role, task, directory)
@@ -67,9 +68,9 @@ def list_prompts(directory: str | Path | None = None) -> list[dict[str, str]]:
     return items
 
 
-def prompt_info(directory: str | Path | None = None) -> dict[str, dict[str, str]]:
+def prompt_info(directory: str | Path | None = None) -> dict[str, dict[str, Any]]:
     """Deterministic prompt identity for run manifests: source + sha256 prefix per task."""
-    info: dict[str, dict[str, str]] = {}
+    info: dict[str, dict[str, Any]] = {}
     for role, tasks in PROMPT_TASKS.items():
         for task in tasks:
             path = prompt_path(role, task, directory)

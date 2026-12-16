@@ -1,13 +1,13 @@
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
 
-from dr.store import Store
 from dr.projects import project_paths
+from dr.store import Store
 from dr.web import create_app
 
 
@@ -131,7 +131,7 @@ def test_running_run_budget_uses_latest_execution_clock(tmp_path):
     paths = project_paths(data_dir, "budget")
     store = Store(paths.db)
     run_id = store.new_run("budget", "A resumed run?", {})
-    resumed_at = datetime.now(timezone.utc) - timedelta(minutes=3)
+    resumed_at = datetime.now(UTC) - timedelta(minutes=3)
     store.set_run(
         run_id,
         status="running",

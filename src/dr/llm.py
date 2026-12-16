@@ -233,7 +233,8 @@ class LLM:
                 }
             self.cache_stats["llm_misses"] += 1
 
-        content, usage, finish, wall_ms = "", {}, "", 0
+        content, finish, wall_ms = "", "", 0
+        usage: dict[str, Any] = {}
         for _attempt in range(2):
             reservation = None
             if self.gate:
@@ -335,7 +336,7 @@ class LLM:
                 try:
                     parsed = extract_json_array_prefix(first["text"], partial_array_key)
                 except LLMError:
-                    raise exc
+                    raise exc from None
                 meta = _meta(first)
                 return (parsed, meta) if with_meta else parsed
             if not retry_on_length and first.get("finish") == "length":
@@ -398,7 +399,9 @@ class LLM:
                         f"{len(missing_texts)} inputs"
                     )
                 new_items: dict[str, list[float]] = {}
-                for digest, vector in zip((hashes[i] for i in missing_indices), vectors):
+                for digest, vector in zip(
+                    (hashes[i] for i in missing_indices), vectors, strict=True
+                ):
                     cached[digest] = vector
                     new_items[digest] = vector
                 if self.cache is not None and new_items:

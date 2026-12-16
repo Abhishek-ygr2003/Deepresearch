@@ -83,10 +83,16 @@ def _to_pdf(markdown: str) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import letter
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import inch
     from reportlab.platypus import (
-        ListFlowable, ListItem, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table,
+        ListFlowable,
+        ListItem,
+        PageBreak,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
         TableStyle,
     )
 
@@ -202,7 +208,7 @@ def _to_docx(markdown: str) -> bytes:
             table.style = "Light Shading Accent 1"
             for row in value:
                 cells = table.add_row().cells
-                for cell, text in zip(cells, row):
+                for cell, text in zip(cells, row, strict=False):
                     cell.text = text
     footer = section.footer.paragraphs[0]
     footer.text = "DeepResearch · Evidence-led report"
@@ -215,7 +221,7 @@ def _to_docx(markdown: str) -> bytes:
 def _to_pptx(markdown: str) -> bytes:
     from pptx import Presentation
     from pptx.dml.color import RGBColor
-    from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
     from pptx.util import Inches, Pt
 
     blocks = _blocks(markdown)

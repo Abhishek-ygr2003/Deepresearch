@@ -6,7 +6,6 @@ import html as html_mod
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import Any
 
 import httpx
 

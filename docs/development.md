@@ -11,13 +11,17 @@ pip install -e ".[test,dev]"
 ## Tests and checks
 
 ```powershell
-python -m pytest -q
-python -m ruff check src tests scripts --select E9,F63,F7,F82
+python -m pytest -q --cov=dr --cov-report=term --cov-fail-under=80
+python -m ruff check src tests scripts
+python -m mypy src/dr
 python -m bandit -r src
 python -m pip_audit --progress-spinner off
 python scripts/gen_config_docs.py   # regenerate docs/config.md after config changes
 mkdocs build --strict               # docs site check (install mkdocs-material)
 ```
+
+CI installs `".[test,dev,exports]"`, then gates on full ruff, `mypy src/dr`, and
+`pytest --cov-fail-under=80` (current coverage is ~83%).
 
 The suite is model-free and network-free. It uses a scripted in-process fake
 model server (`tests/fixtures/model_server.py`) with deterministic embeddings and
@@ -36,6 +40,10 @@ Highlights:
 - `tests/test_prompts.py` - prompt files, overrides, CLI, manifest identity.
 - `tests/test_serve.py` - API-only server mode, webhooks, config validation.
 - `tests/test_p4_digest.py` - cross-page embedding batches.
+- `tests/test_recall.py`, `test_search.py`, `test_fetch_tool.py` - RRF fusion, DDG/SearXNG
+  parsing, and content-addressed persistence.
+- `tests/test_vstore.py`, `test_rerank.py`, `test_doctor.py` - LanceDB/FTS, cross-encoder
+  fallbacks, and every doctor diagnostic.
 
 ## Generating the config reference
 

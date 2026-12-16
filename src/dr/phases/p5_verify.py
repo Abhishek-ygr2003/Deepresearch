@@ -10,5 +10,5 @@ if TYPE_CHECKING:
     from ..pipeline import Ctx
 
 
-def run(ctx: "Ctx") -> None:
+def run(ctx: Ctx) -> None:
     verify_for_project(ctx)

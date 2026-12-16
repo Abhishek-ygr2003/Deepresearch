@@ -21,9 +21,10 @@ import math
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 _TOKEN = re.compile(r"[a-z0-9]+")
@@ -131,7 +132,7 @@ class FakeModelServer:
             raise RuntimeError("server is not started")
         return self._base_url
 
-    def start(self) -> "FakeModelServer":
+    def start(self) -> FakeModelServer:
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -302,7 +303,7 @@ class FakeModelServer:
             self._thread = None
         self._base_url = ""
 
-    def __enter__(self) -> "FakeModelServer":
+    def __enter__(self) -> FakeModelServer:
         return self.start()
 
     def __exit__(self, *exc: Any) -> None:

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from contextlib import contextmanager
 from importlib import import_module
-from typing import Any, Generator
+from typing import Any
 
 _trace: Any | None = None
 _configured = False
+_api_trace: Any | None
 try:
     from opentelemetry import trace as _api_trace
 except ImportError:

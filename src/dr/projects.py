@@ -45,7 +45,7 @@ class ProjectPaths:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def ensure(self) -> "ProjectPaths":
+    def ensure(self) -> ProjectPaths:
         for path in (self.root, self.raw, self.clean, self.out, self.lancedb):
             path.mkdir(parents=True, exist_ok=True)
         return self

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .config import BudgetCfg
@@ -22,11 +22,11 @@ class Gate:
         self.store = store
         self.run_id = run_id
         self.cfg = cfg
-        self.started_at = started_at or datetime.now(timezone.utc)
+        self.started_at = started_at or datetime.now(UTC)
 
     # ------------- measurements -------------
     def elapsed_min(self) -> float:
-        return (datetime.now(timezone.utc) - self.started_at).total_seconds() / 60.0
+        return (datetime.now(UTC) - self.started_at).total_seconds() / 60.0
 
     def reserved_tokens(self) -> int:
         fn = getattr(self.store, "reserved_tokens", None)

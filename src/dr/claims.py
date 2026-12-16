@@ -116,7 +116,7 @@ def _prompt(page: dict[str, Any], chunks: list[dict[str, Any]]) -> str:
     return "\n\n".join(lines)
 
 
-def _rank_chunk_ids(ctx: "Ctx", page_id: int, chunks: list[dict[str, Any]],
+def _rank_chunk_ids(ctx: Ctx, page_id: int, chunks: list[dict[str, Any]],
                     query_vectors: list[list[float]]) -> tuple[set[int], bool]:
     if len(chunks) <= MAX_CHUNKS_PER_PAGE:
         return {int(chunk["id"]) for chunk in chunks}, False
@@ -156,7 +156,7 @@ def _rank_chunk_ids(ctx: "Ctx", page_id: int, chunks: list[dict[str, Any]],
     return {int(chunk["id"]) for chunk in selected}, ranking_fallback
 
 
-def extract_for_project(ctx: "Ctx", *, max_pages: int | None = None) -> dict[str, int]:
+def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, int]:
     """Extract claims from every pending source chunk in the project."""
     store = ctx.store
     project = ctx.cfg.run.project

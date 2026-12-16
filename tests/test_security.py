@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import json
-import sqlite3
 import socket
+import sqlite3
 import time
 from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from fixtures.model_server import Reply
 from pydantic import ValidationError
 
 from dr import claims as claims_module
@@ -26,7 +26,6 @@ from dr.projects import project_paths, slugify
 from dr.report.synth import _call, _clean, _isolate
 from dr.store import Store
 from dr.web import create_app
-from fixtures.model_server import Reply
 
 
 def _public_dns(monkeypatch, address="93.184.216.34"):

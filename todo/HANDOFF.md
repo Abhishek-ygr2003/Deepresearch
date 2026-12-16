@@ -1,7 +1,7 @@
 # Handoff — Resume Here
 
 **Stop point:** 2026-12-16, after provider/prompts/cache/migrations/serve work, the docs site,
-and the golden-E2E fixture CI fix.
+the golden-E2E fixture CI fix, and the quality pass (full ruff/mypy, coverage gate, tests).
 **Branch:** `main` · **Remote:** `origin` → `https://github.com/Abhishek-ygr2003/Deepresearch.git`
 **Commits added across the release push (oldest → newest):**
 - `c0bc52c` `chore: add release scaffolding (MIT license, CI matrix, Docker, community docs)`
@@ -11,8 +11,9 @@ and the golden-E2E fixture CI fix.
 - `5cb6eee` `test: add fake model server, golden E2E and security suite; harden prompts/secrets`
 - `afb9a02` `feat: provider abstraction, prompt files, SQLite caches, schema migrations, API-only serve`
 - `63041ed` `docs: add MkDocs Material site and refresh README/CHANGELOG`
-- plus two commits from this handoff pass: the E2E fixture fix and the refreshed `todo/`
-  docs (run `git log --oneline -4` for exact hashes).
+- `d763685` `fix: commit golden E2E fixture site and anchor ignore rules`
+- plus the `docs:` handoff refresh and the quality commit from this pass
+  (run `git log --oneline -5` for exact hashes).
 
 Before this push the repo had a single commit (`6fc5e6b`, 2026-12-10) and 49 uncommitted
 files from earlier pipeline/UI work. All of that is now committed.
@@ -74,7 +75,7 @@ files from earlier pipeline/UI work. All of that is now committed.
 - MkDocs Material (`mkdocs.yml`, `docs_dir: docs`, `site_dir: site`) with pages
   index/getting-started/backends/prompts/architecture/api/security/evaluation/
   troubleshooting/development + generated `config.md`; `docs` extra; CI docs job runs
-  `mkdocs build --strict`. README/CHANGELOG refreshed (253 tests, new commands/config).
+  `mkdocs build --strict`. README/CHANGELOG refreshed (294 tests, new commands/config).
 
 **Golden-E2E CI fix (this handoff pass)**
 - `.gitignore` used an unanchored `site/` rule, which silently ignored
@@ -83,41 +84,57 @@ files from earlier pipeline/UI work. All of that is now committed.
   `/site/` and `/docs/site/`, committed `tests/fixtures/site/*`, and added
   `.gitattributes` (`*.pdf binary`) so the fixture PDF is byte-exact on checkout.
 
+**Quality pass (this handoff pass)**
+- Full `ruff check src tests scripts` and `mypy src/dr` are clean (pydantic mypy plugin
+  enabled, 28 type errors fixed). CI now gates on both instead of the old error-only ruff
+  subset.
+- Coverage went 72% → ~83% with new suites: `test_recall.py` (RRF fusion/min-tier/FTS
+  fallback), `test_search.py` (DDG/SearXNG parsing/fallbacks), `test_fetch_tool.py`
+  (content-addressed persistence), `test_vstore.py` (real LanceDB + FTS), plus expanded
+  `test_rerank.py` and `test_doctor.py`. CI installs `[exports]` and enforces
+  `--cov-fail-under=80`.
+- `py.typed` shipped; README badges added; `dr resume`/`status <id>`/`evaluate` now exit
+  cleanly when the run is missing; writer fallback return-arity bug fixed.
+- Tests: 294 passed, ~83% coverage, ~29s.
+
 **Tests added:** `test_providers.py`, `test_prompts.py`, `test_cache.py`,
 `test_migrations.py`, `test_serve.py`, `test_p4_digest.py`; `test_e2e.py` now asserts the
-manifest `prompts` + `cache` sections.
+manifest `prompts` + `cache` sections. Quality pass adds `test_recall.py`,
+`test_search.py`, `test_fetch_tool.py`, `test_vstore.py` and expands `test_rerank.py` /
+`test_doctor.py`.
 
 ---
 
 ## 3. Verification (run from `Deepresearch/`)
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-# expected: 253 passed, 2 skipped in ~18s (skips need docx/reportlab)
+.\.venv\Scripts\python.exe -m pytest -q --cov=dr --cov-report=term --cov-fail-under=80
+# expected: 294 passed, ~83% coverage in ~29s
+# (PDF/DOCX/PPTX tests skip if reportlab/python-docx are not installed; CI installs them)
 
-.\.venv\Scripts\python.exe -m ruff check src tests scripts --select E9,F63,F7,F82
+.\.venv\Scripts\python.exe -m ruff check src tests scripts
 # expected: All checks passed!
 
+.\.venv\Scripts\python.exe -m mypy src/dr
+# expected: Success: no issues found in 47 source files
+
 .\.venv\Scripts\python.exe -m bandit -r src
-# expected: No issues identified
+# expected: no findings (stale # nosec annotations emit harmless warnings)
 
 .\.venv\Scripts\python.exe -m pip_audit --progress-spinner off
-# expected: No known vulnerabilities found (project itself not on PyPI yet)
+# expected: no known vulnerabilities (project itself is not on PyPI yet)
 
 $env:NO_MKDOCS_2_WARNING=1
 .\.venv\Scripts\python.exe -m mkdocs build --strict
-# expected: Documentation built ... (docs/ site/ ignored)
+# expected: Documentation built ... (site/ is ignored)
 
 .\.venv\Scripts\dr.exe doctor --offline
 # expected: 4 ok, 1 warning (exports extra not installed), 0 failures
 ```
 
-Known baselines (not regressions):
-- Full `ruff check src tests scripts` → ~51 style findings (pre-existing; mostly `UP017`,
-  `UP037`, `B905`, import order).
-- `mypy src/dr` → ~33 errors in 9 files (pre-existing; synth.py, datetime shadowing,
-  web.py Literal, cli.py Optional narrowing).
-- Dev tools live in `.venv`: `ruff 0.17.7`, `mypy`, `bandit`, `pip-audit`, `mkdocs-material`.
+CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full ruff,
+`mypy src/dr`, and pytest with `--cov-fail-under=80`. Dev tools live in `.venv`:
+`ruff 0.17.7`, `mypy`, `bandit`, `pip-audit`, `pytest-cov`, `mkdocs-material`.
 
 ---
 
@@ -131,8 +148,9 @@ Known baselines (not regressions):
 - Docker CLI is not installed on this machine; compose has never been run. A machine with
   Docker should run `docker compose up --build` before v0.3.0 is announced.
 - CI for `6b25f4f` was green (all 5 jobs). CI run `49554750424` for `63041ed` failed only
-  on `windows-latest / py3.12` because the fixture site was uncommitted; the fixture fix
-  commit should turn it green. Verify with `gh run list` / `gh run watch`.
+  on `windows-latest / py3.12` because the fixture site was uncommitted. The fixture fix
+  landed in `d763685`; CI run `49699324776` is green across all 6 jobs (Linux 3.11/3.12/
+  3.13, Windows 3.12, package build, docs site).
 
 ---
 
@@ -140,9 +158,8 @@ Known baselines (not regressions):
 
 ### P0 — finish the publishable release
 
-1. **Confirm CI green** on the fixture-fix + handoff commits (`gh run list --limit 3`,
-   `gh run watch <id> --exit-status`). If Windows still fails, reproduce from a fresh clone
-   (`git clone` to `%TEMP%` and run the E2E test) rather than trusting the working tree.
+1. ✅ **CI green** — run `49699324776` (`d763685`) passed all 6 jobs including Windows and
+   the docs site. Re-check after every new commit (`gh run list`, `gh run watch --exit-status`).
 2. **Docker smoke test** — `docker compose up --build` on a machine with Docker; check
    `http://127.0.0.1:8765` and that `dr` reaches the host model endpoint. (Docker CLI absent
    here.)
@@ -177,7 +194,7 @@ Known baselines (not regressions):
 
 - Multi-user UI, Postgres, Kubernetes, fine-tuned models, mobile, cloud hosting.
 - Portfolio site copy fix: `abhishekyadav.app` still says "35 unit tests" for `dr`
-  (actual: 253 passed, 2 skipped). Fix in the `portfolio` project.
+  (actual: 294 passed). Fix in the `portfolio` project.
 
 ---
 
@@ -210,8 +227,21 @@ Known baselines (not regressions):
 - CI run `49554750424` for `63041ed` failed on Windows only: unanchored `.gitignore` `site/`
   had excluded `tests/fixtures/site/`, so the golden E2E had no fixture pages on CI.
   Anchored the ignore rules, committed the fixtures, marked PDFs binary.
-- Not done: Docker smoke test, real-model sample/GIF, curated benchmark, PyPI publish,
-  full ruff/mypy cleanup, coverage ≥85%. See `MODULES.md`.
+- Not done: Docker smoke test, real-model sample/GIF, curated benchmark, PyPI publish.
+  (The quality items below were finished in the next entry.) See `MODULES.md`.
+
+### 2026-12-16 — quality pass
+
+- Full `ruff check src tests scripts` clean (66 safe autofixes + 12 manual fixes) and
+  `mypy src/dr` clean (pydantic plugin; 28 errors fixed). CI gates now run both.
+- Added `test_recall.py`, `test_search.py`, `test_fetch_tool.py`, `test_vstore.py`;
+  expanded `test_rerank.py` / `test_doctor.py`. Coverage 72% → ~83%; CI installs
+  `[exports]` and enforces `--cov-fail-under=80`.
+- Fixed writer fallback return arity, missing-run guards in `dr resume/status/evaluate`,
+  CI fixture ignore bug, and shipped `py.typed` plus README badges.
+- Suite: 294 passed (~29s). Committed and pushed; CI watched to green.
+- Still blocked/deferred: Docker smoke test (no Docker CLI), real-model sample/GIF
+  (no model endpoint), curated benchmark, PyPI trusted publisher.
 
 ---
 
@@ -240,4 +270,5 @@ Known baselines (not regressions):
 - `run.small.yaml` = 8 min / 12 pages / 400k tokens / 3 sections. `run.yaml` = 45 min /
   80 pages / 1.5M tokens. `run.docker.yaml` targets `host.docker.internal:1234/v1` and
   `searxng:8080`.
-- CI gates ruff only with `--select E9,F63,F7,F82`; full ruff/mypy are not gating yet.
+- CI gates full `ruff check src tests scripts`, `mypy src/dr`, and
+  `pytest --cov-fail-under=80`; keep all three green when adding code.

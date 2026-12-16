@@ -57,11 +57,11 @@ class CrossEncoderReranker:
                 f"cross-encoder returned {len(scores)} scores for {len(results)} candidates"
             )
         normalized: list[tuple[float, int, Any]] = []
-        for index, (score, result) in enumerate(zip(scores, results)):
+        for index, (score, result) in enumerate(zip(scores, results, strict=True)):
             value = float(score)
             if not math.isfinite(value):
                 raise RerankerError("cross-encoder returned a non-finite score")
-            setattr(result, "rerank_score", value)
+            result.rerank_score = value
             normalized.append((value, -index, result))
         normalized.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [item[2] for item in normalized]

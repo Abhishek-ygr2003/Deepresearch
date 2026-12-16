@@ -2,8 +2,7 @@
 
 import json
 
-from dr import cli
-from dr import claims, verify
+from dr import claims, cli, verify
 from dr.config import Config
 from dr.phases import p1_plan
 from dr.prompting import (
@@ -43,7 +42,7 @@ def test_prompt_info_is_deterministic_manifest_identity():
         "planner.plan", "extractor.claims", "verifier.verify",
         "writer.section", "writer.continue",
     }
-    for key, item in info.items():
+    for _key, item in info.items():
         assert item["source"] == "package"
         assert len(item["sha256"]) == 16
         assert item["chars"] > 0

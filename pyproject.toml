@@ -87,7 +87,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-dr = ["web/*.html", "web/*.css", "web/*.js", "prompts/*/*.md"]
+dr = ["py.typed", "web/*.html", "web/*.css", "web/*.js", "prompts/*/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -119,6 +119,7 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"
+plugins = ["pydantic.mypy"]
 warn_unused_configs = true
 ignore_missing_imports = true
 check_untyped_defs = false

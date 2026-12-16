@@ -136,6 +136,10 @@ def cmd_resume(args: argparse.Namespace) -> int:
         return 2
     store = Store(paths.db)
     run = store.run(args.run_id)
+    if run is None:
+        print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
+        store.close()
+        return 2
     cfg = _run_config(run)
     for item in args.overrides:
         apply_override(cfg, item)
@@ -152,7 +156,12 @@ def cmd_status(args: argparse.Namespace) -> int:
             print(f"error: run {args.run_id} not found", file=sys.stderr)
             return 2
         store = Store(paths.db)
-        _print_status(store.run(args.run_id), store)
+        run = store.run(args.run_id)
+        if run is None:
+            print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
+            store.close()
+            return 2
+        _print_status(run, store)
         return 0
     projects = list_projects(args.data_dir)
     if not projects:
@@ -284,6 +293,10 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         return 2
     store = Store(paths.db)
     run = store.run(args.run_id)
+    if run is None:
+        print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
+        store.close()
+        return 2
     try:
         cases = load_benchmark(args.benchmark)
         question = " ".join((run["question"] or "").split()).casefold()
@@ -406,7 +419,6 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    from pathlib import Path
 
     paths = _find_run(args.data_dir, args.run_id)
     if not paths:
@@ -671,9 +683,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
         try:  # claims carry superscripts and dashes; cp1252 consoles choke on them
-            stream.reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
+            reconfigure(encoding="utf-8", errors="replace")
+        except ValueError:
             pass
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()

@@ -3,21 +3,21 @@
 import json
 
 import pytest
+from fixtures.model_server import FakeModelServer, Reply
 from pydantic import ValidationError
 
 from dr.config import Config, ModelsCfg, RoleEndpoint, load_config
 from dr.init_cmd import build_config
 from dr.llm import LLM
 from dr.providers import PRESET_BACKENDS, ROLE_NAMES, BackendSpec
+from dr.providers.openai import OpenAIBackend
 from dr.providers.registry import (
     available_backends,
     create_backend,
     register_backend,
     resolve_spec,
 )
-from dr.providers.openai import OpenAIBackend
 from dr.providers.types import Capabilities, LLMError
-from fixtures.model_server import FakeModelServer, Reply
 
 
 def _schema():
