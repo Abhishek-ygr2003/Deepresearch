@@ -3,19 +3,20 @@
 This folder is the working plan for taking `dr` from "impressive portfolio project" to
 "a tool a stranger can install, configure, trust, and recommend."
 
-**Current snapshot (2026-12-15)**
+**Current snapshot (2026-12-16)**
 
 | Fact | Value |
 |---|---|
 | Version | `0.3.0` (`pyproject.toml`) |
-| Code | ~6,000 LOC across `src/dr/` |
-| Tests | 134 passed, 2 skipped in ~6s |
-| Git | changes committed (`c0bc52c`, `e18db11`, docs commit) |
+| Code | ~7,000 LOC across `src/dr/` (47 Python files) |
+| Tests | 253 passed, 2 skipped in ~18s |
+| Git | committed and pushed through `63041ed`; fixture-fix + handoff commits on top |
 | License | MIT |
-| CI | GitHub Actions matrix configured (not yet run on GitHub) |
-| Container | Dockerfile + compose with SearXNG (not yet build-tested) |
-| Distribution | not on PyPI |
-| Demo | no GIF, no committed sample report |
+| CI | GitHub Actions matrix (Linux 3.11–3.13, Windows 3.12, package build, docs build); green for `6b25f4f`; `63041ed` Windows failure fixed by committing `tests/fixtures/site/` |
+| Container | Dockerfile + compose with SearXNG (not yet build-tested — no Docker here) |
+| Distribution | not on PyPI; wheel installs cleanly in a fresh venv |
+| Docs | MkDocs Material site builds with `--strict` |
+| Demo | no GIF, no committed sample report (needs a live model server) |
 
 **Start here:** [`MODULES.md`](MODULES.md) tracks achieved vs remaining per module;
 [`HANDOFF.md`](HANDOFF.md) is the exact resume point and next steps.
@@ -30,7 +31,7 @@ This folder is the working plan for taking `dr` from "impressive portfolio proje
 **Definition of done for v1.0**
 
 - [ ] `pip install deepresearch` works on Windows/macOS/Linux, Python 3.11–3.13
-- [x] `dr init` produces a working config for Ollama, LM Studio, vLLM, or any OpenAI-compatible endpoint
+- [x] `dr init` produces a working config for Ollama, LM Studio, vLLM, or any OpenAI-compatible endpoint (also OpenRouter)
 - [ ] `dr doctor` diagnoses the 10 most common setup failures with fixes
 - [ ] A new user gets a cited report in under 10 minutes following the README
 - [ ] CI green, coverage ≥ 80% on core modules, no P0 security findings
@@ -39,6 +40,9 @@ This folder is the working plan for taking `dr` from "impressive portfolio proje
 - [x] LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, issue templates, changelog
 - [ ] Docker image and `docker compose up` bring up `dr` + SearXNG
 - [ ] Public benchmark: 10 curated questions, published metrics, reproducible command
+- [x] Packaged prompt files with `prompts.dir` overrides, `dr prompts`, and manifest hashes
+- [x] SQLite chat/embedding caches and versioned schema migrations (`dr migrate`)
+- [x] `dr serve` API-only mode with validated webhooks and a test endpoint
 
 **Files**
 
