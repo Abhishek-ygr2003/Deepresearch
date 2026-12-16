@@ -378,6 +378,17 @@ with the enterprise storage work.
   portfolio card count refresh (294 → 306 / ~83% → ~84%) in the `portfolio`
   project. Next feature work: v0.4 bounded gap loop (§5 item 3).
 
+### 2026-12-16 — DeepResearch added to the LinkedIn Projects section
+
+- Added "DeepResearch (dr)" (Dec 2026 – Present) to the profile's Projects
+  section: full description, GitHub link media with the workspace screenshot
+  as thumbnail, Python skill attached; verified rendered at the top of the
+  section (Projects (8)). Start date Dec 2026 = first-commit/ship month;
+  edit on LinkedIn if the project actually started earlier.
+- LinkedIn profile gotcha for future sessions: the center column scrolls
+  inside `main#workspace`, not the window, and sections below Activity mount
+  lazily — scroll that container to reveal them.
+
 ---
 
 ## 7. Context-cut quick facts
