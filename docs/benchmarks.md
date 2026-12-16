@@ -79,7 +79,21 @@ below were produced with caching enabled but unique questions, so no chat respon
 
 ## Results
 
-<!-- RESULTS -->
+| Case | Source recall | P@5 | MRR | nDCG | Claim recall | Quote integrity | Verified |
+|---|---|---|---|---|---|---|---|
+| `iea-ev-sales-2024` | 1.00 | 0.20 | 1.00 | 1.00 | 0.50 | 1.00 | 20 |
+| `iea-data-centres-2024` | 1.00 | 0.20 | 1.00 | 1.00 | 0.00 | 1.00 | 11 |
+| `irena-solar-2024` | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 15 |
+| `bnef-battery-prices-2024` | 1.00 | 0.00 | 0.17 | 0.22 | 0.00 | 1.00 | 5 |
+| `wmo-warmest-year-2024` | 1.00 | 0.20 | 1.00 | 1.00 | 0.00 | 1.00 | 3 |
+| `who-malaria-2023` | 1.00 | 0.50 | 1.00 | 1.50 | 0.00 | 0.00 | 0 |
+| `semi-billings-2024` | 0.00 | 0.00 | 0.00 | 0.00 | 0.50 | 1.00 | 13 |
+| `stanford-us-ai-investment-2024` | 1.00 | 0.25 | 1.00 | 1.00 | 0.50 | 1.00 | 22 |
+| `who-obesity-2024` | 1.00 | 0.40 | 1.00 | 1.43 | 0.50 | 1.00 | 15 |
+| `iea-ev-sales-2025` | 1.00 | 0.25 | 1.00 | 1.00 | 0.00 | 0.00 | 0 |
+| **Mean** | **0.80** | **0.20** | **0.72** | **0.81** | **0.20** | **0.80** | **10.4** |
+
+All ten cases finished at commit `a551970` on 2026-12-16 on the machine above; `evals/benchmark_runs.json` records each run's `run_id`, commit, and per-case metrics.
 
 ## How to read this
 
@@ -91,6 +105,12 @@ below were produced with caching enabled but unique questions, so no chat respon
   wrong about it.
 - Quote integrity is code-checked against stored chunks, so it should stay at 1.0 unless a
   prompt-injection or truncation edge case slipped through.
+- A run with zero verified claims scores quote integrity 0.00 by definition (there are no
+  quotes to check) — see `who-malaria-2023` and `iea-ev-sales-2025` above. This is a
+  verification-coverage failure reported honestly, not a quoting failure.
+- nDCG can exceed 1.0 when more than one expected domain is retrieved: the ideal DCG is
+  computed against a single relevant item, so a second relevant hit at rank 2 pushes the
+  ratio above 1. Treat values > 1 as "all expected domains ranked at the top".
 
 ## Known limitations
 

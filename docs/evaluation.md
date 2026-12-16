@@ -20,9 +20,10 @@ Results are saved beside the run's report as `evaluation.json`.
 ## Honest status
 
 The repository ships a schema template and the evaluator, not fabricated labels
-or results. A curated public benchmark with published metrics and hardware
-details is still on the roadmap. When it lands, the exact command, hardware, and
-known failure modes will be published with the numbers.
+or results. A small curated benchmark (`evals/benchmark.jsonl`, reviewed against
+authoritative publications) ships with the repo, and [Benchmarks](benchmarks.md)
+publishes the metrics from real runs with the exact command, hardware, config,
+and known failure modes. Only runs that were actually executed are reported.
 
 ## Running on your own questions
 

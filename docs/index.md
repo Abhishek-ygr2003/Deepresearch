@@ -42,10 +42,11 @@ table.](media/demo.gif)
 
 This is a working beta release candidate. Known gaps are documented honestly:
 
-- No curated public benchmark results yet (`dr evaluate` and a JSONL schema
-  template exist; labels are not fabricated).
-- Docker Compose is configured but has not been smoke-tested on a machine with
-  Docker in the current environment.
+- [Benchmark results](benchmarks.md) come from a small curated set (10 reviewed
+  cases) on one laptop configuration — a regression signal, not a model ranking.
+- Docker: image build, compose validation, and the `/api/health` probe run in CI;
+  a local `docker compose up` against a host model endpoint is still untested on
+  the maintainer's machine (no Docker there).
 - Inference is serialised across claims/verification/synthesis; parallel search
   and fetch are enabled.
 - The web UI is single-user and unauthenticated; keep it on loopback.

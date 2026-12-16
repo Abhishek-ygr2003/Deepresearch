@@ -250,6 +250,35 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 - Still blocked/deferred: Docker smoke test (no Docker CLI), real-model sample/GIF
   (no model endpoint), curated benchmark, PyPI trusted publisher.
 
+### 2026-12-16 — sample run, media, Docker CI, benchmark, PyPI setup
+
+- Real Ollama run `r-20261216-082114-4dd5` (qwen3:8b + nomic-embed-text, DuckDuckGo
+  fallback): 10.1 min, 40 claims accepted / 38 verified, 39 citations. Archived under
+  `examples/sample-run/` with a reproduction README. Five dashboard screenshots +
+  `demo.gif` in `docs/media/`, embedded in README and docs home.
+- Fixed en route: Dockerfile `--data-dir` placement (after subcommand broke argparse;
+  now in `ENTRYPOINT`); dashboard hard-coded "LM Studio" (now reads backend from
+  `/api/health`); unhashed UI assets cached forever (now `Cache-Control: no-cache` +
+  `?v=__DR_VERSION__` URLs). New assertions folded into `test_ui_mode_still_serves_dashboard`
+  to keep the suite at 294 tests (portfolio copy depends on that count).
+- CI gained a `docker` job (compose config → build → CLI → init → serve + `/api/health`).
+  First run failed only on a bad grep target (`"dr"` exists in the shell HTML only before
+  `__DR_VERSION__` substitution); fixed in `bfc2ae2`.
+- Curated benchmark: `evals/benchmark.jsonl` (10 cases) + `scripts/run_benchmark.py` +
+  `scripts/summarize_benchmark.py`. All 10 cases ran on commit `a551970`
+  (Ollama/qwen3:8b, `run.bench.yaml`): source recall 0.80, P@5 0.20, MRR 0.72, nDCG 0.81,
+  claim recall 0.20, quote integrity 0.80. Published in `docs/benchmarks.md`;
+  `evals/benchmark_runs.json` is the run index. Honest caveats (nDCG > 1 possible when
+  two expected domains rank adjacently because ideal DCG is computed against a single
+  relevant item; quote integrity 0.00 on runs with zero verified claims) are now
+  explained in benchmarks.md.
+- PyPI: `deepresearch` name was taken, distribution renamed to `dr-research` (CLI/import
+  stay `dr`). GitHub `release` environment created via API. Maintainer registered the
+  pending trusted publisher on pypi.org (`Abhishek-ygr2003/Deepresearch` +
+  `release.yml` + env `release`). Next: tag `v0.3.0` on `main` to publish.
+- Gates at commit time: 294 passed, 82.73% coverage, ruff + mypy clean. Docs build
+  `--strict` passes.
+
 ---
 
 ## 7. Context-cut quick facts

@@ -1,0 +1,52 @@
+[
+  {
+    "id": "iea-ev-sales-2024",
+    "question": "How many electric cars were sold globally in 2024, and what share of total car sales did they represent?",
+    "run_id": "r-20261216-083130-b208"
+  },
+  {
+    "id": "iea-data-centres-2024",
+    "question": "How much electricity did data centres consume worldwide in 2024, and what share of global electricity demand was that?",
+    "run_id": "r-20261216-083814-6a4f"
+  },
+  {
+    "id": "irena-solar-2024",
+    "question": "How much solar PV capacity was installed worldwide in 2024?",
+    "run_id": "r-20261216-084300-e236"
+  },
+  {
+    "id": "bnef-battery-prices-2024",
+    "question": "How much did lithium-ion battery pack prices fall in 2024?",
+    "run_id": "r-20261216-085338-d058"
+  },
+  {
+    "id": "wmo-warmest-year-2024",
+    "question": "How much warmer was 2024 than the pre-industrial average, and was it the warmest year on record?",
+    "run_id": "r-20261216-085504-c1df"
+  },
+  {
+    "id": "who-malaria-2023",
+    "question": "How many malaria cases and deaths were there worldwide in 2023?",
+    "run_id": "r-20261216-085617-c3db"
+  },
+  {
+    "id": "semi-billings-2024",
+    "question": "How large were global semiconductor equipment billings in 2024?",
+    "run_id": "r-20261216-085700-47f9"
+  },
+  {
+    "id": "stanford-us-ai-investment-2024",
+    "question": "How much private AI investment did the United States attract in 2024?",
+    "run_id": "r-20261216-085928-d945"
+  },
+  {
+    "id": "who-obesity-2024",
+    "question": "How many adults worldwide were overweight or living with obesity in 2024?",
+    "run_id": "r-20261216-090436-cda5"
+  },
+  {
+    "id": "iea-ev-sales-2025",
+    "question": "How many electric cars are expected to be sold worldwide in 2025?",
+    "run_id": "r-20261216-090857-6aa6"
+  }
+]

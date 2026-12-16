@@ -52,6 +52,10 @@ Last updated: 2026-12-16 (after commits `5cb6eee`, `afb9a02`, `63041ed` and the 
   `ruff check src tests scripts`, `mypy src/dr`, pytest with `--cov-fail-under=80`,
   wheel build + clean-venv `dr --help`, plus a `docs` job running `mkdocs build --strict`.
   The test job installs `.[test,dev,exports]` so export paths are exercised in CI.
+- `docker` job: validates `docker compose config`, builds the image, runs `dr --help`
+  and `dr init` inside it, boots the container, and probes `/api/health` (this machine
+  has no Docker CLI/WSL; adding the job surfaced and fixed a Dockerfile bug where
+  `--data-dir` was passed after the subcommand, which argparse rejects).
 - `.github/workflows/release.yml`: tag `v*` → build → PyPI trusted publishing → GitHub
   Release with artifacts.
 - `Dockerfile` (non-root user, `dr ui` entrypoint), `.dockerignore`,
@@ -67,8 +71,15 @@ Last updated: 2026-12-16 (after commits `5cb6eee`, `afb9a02`, `63041ed` and the 
 
 **Remaining**
 - [ ] `docker compose up --build` on a machine with Docker; verify host model reachability
-      (Docker CLI was absent on this machine).
-- [ ] Configure PyPI trusted publishing (environment `release`) and push a tag.
+      from inside the container. No Docker CLI/WSL on this machine, so this is covered by
+      the CI `docker` job (compose validation, image build, CLI run, `/api/health` probe);
+      a real `compose up` against a host model endpoint is still untested.
+- [ ] Configure PyPI trusted publishing and push a tag. Done so far: the GitHub `release`
+      environment exists (created via API, no protection rules) and the distribution is
+      renamed to `dr-research` (`deepresearch` was taken on PyPI; the CLI stays `dr`).
+      The pending publisher now exists on pypi.org (project `dr-research`,
+      `Abhishek-ygr2003/Deepresearch`, `release.yml`, env `release`); still needed:
+      push the `v0.3.0` tag — see `docs/development.md`.
 - [ ] Optional coverage badge / Windows 3.11/3.13 jobs.
 
 ---
@@ -270,7 +281,10 @@ start/stop/resume/delete, claims, graph, report, exports, events timeline; `crea
 api_only=False)` lets `dr serve --api-only` reuse the same app; `notify_webhooks` posts
 best-effort `run.finished` JSON to configured URLs for API/UI-started runs, records
 `webhook_delivered`/`webhook_failed` events, and `POST /api/webhooks/test` sends a
-`webhook.test` payload.
+`webhook.test` payload. The health chip and inference card now name the configured
+backend (`ollama`, `lmstudio`, `vllm`, `openai`, `openrouter`) from `/api/health`
+instead of hard-coding LM Studio, and the shell revalidates (`Cache-Control: no-cache`,
+versioned asset URLs) so UI edits are not hidden by stale browser caches.
 
 **Remaining:** settings editor writing validated YAML; run comparison; live SSE log;
 claim explorer filters; interactive graph; benchmark dashboard; optional auth token for
@@ -321,15 +335,30 @@ non-loopback binding (keep loopback default); queue > 1 run in UI worker.
   `architecture.md`, `api.md`, `security.md`, `evaluation.md`, `troubleshooting.md`,
   `development.md`, generated `config.md`. `mkdocs build --strict` passes; CI docs job
   added.
+- Dashboard media in `docs/media/` (workspace, report, evidence, timeline, graph
+  screenshots + `demo.gif`) referenced from the README hero, docs home, and
+  getting-started; `docs/benchmarks.md` documents the benchmark dataset, hardware,
+  reproduction command, and published metrics (see M13).
 
 **Remaining**
-- [ ] `examples/sample-run/` from a real `run.small.yaml` run + 60s GIF + screenshots
-      (needs a live model server; not available in this environment).
-- [ ] Publish to PyPI as `deepresearch` (verify name availability) and GHCR image.
-- [ ] Curate `evals/benchmark.jsonl`, publish `docs/benchmarks.md`.
+- [x] `examples/sample-run/` from a real run + GIF + screenshots. Done with
+      `run.sample.yaml` on Ollama (`qwen3:8b`, DuckDuckGo): unedited report, coverage,
+      claim graph, and manifest plus a reproduction README; the five dashboard
+      screenshots and the GIF come from that run's UI.
+- [ ] Publish to PyPI as `dr-research` and the GHCR image. Name check via the PyPI
+      JSON API: `deepresearch` is taken (0.0.1, another author) and `dr` is taken;
+      `dr-research` is free and is now the distribution name in `pyproject.toml`. The
+      pending publisher was created on pypi.org (2026-12-16); left: the `v0.3.0` tag.
+- [x] Curated `evals/benchmark.jsonl` (10 maintainer-reviewed cases) and published
+      `docs/benchmarks.md`. Real runs on Ollama/Qwen3-8B (commit `a551970`, 2026-12-16):
+      source recall 0.80, P@5 0.20, MRR 0.72, nDCG 0.81, claim recall 0.20, quote
+      integrity 0.80, 10.4 verified claims/run. Two cases verified zero claims
+      (quote integrity 0.00 by definition — those runs had no quotes to check).
 - [ ] Launch posts (Show HN, r/LocalLLaMA, LinkedIn) and README badges.
-- [ ] Update portfolio site copy (still says "35 unit tests"; actual is 294 passed).
-  Deferred to the `portfolio` project.
+- [x] Portfolio site copy updated in the `portfolio` project (commit `fae0c3b`): the dr
+  card now reads "294 automated tests · ~83% coverage · budget-gated runs · SQLite
+  ledger" with a portability highlight; pushed to `main`, Vercel-deployed, and verified
+  live on abhishekyadav.app.
 
 ---
 
@@ -337,10 +366,16 @@ non-loopback binding (keep loopback default); queue > 1 run in UI worker.
 
 **Achieved:** `src/dr/evaluate.py`, `evals/benchmark.template.jsonl`, `dr evaluate`,
 deterministic metrics (recall, precision@k, MRR, nDCG, claim P/R/F1, quote integrity);
-manifest prompt hashes/cache counters documented for reproducible comparisons.
+manifest prompt hashes/cache counters documented for reproducible comparisons. Curated
+`evals/benchmark.jsonl` (10 cases, maintainer-reviewed against authoritative publications)
+and **published results** in `docs/benchmarks.md` from real Ollama/Qwen3-8B runs
+(commit `a551970`): source recall 0.80, claim recall 0.20, quote integrity 0.80.
+Claim *precision* is computed but deliberately not published (labels cover 1–2 claims per
+case, so it mostly measures extraction volume) — rationale documented in benchmarks.md.
+Helper scripts: `scripts/run_benchmark.py`, `scripts/summarize_benchmark.py`.
 
-**Remaining:** curated human-labelled benchmark; published results with hardware; CI
-regression gate; known-failures section.
+**Remaining:** CI regression gate against the benchmark (needs a model endpoint in CI);
+expand beyond 10 cases if download/maintenance appetite grows.
 
 ---
 
@@ -354,7 +389,7 @@ regression gate; known-failures section.
 | P4 claims | ✗ only after concurrent backend + reservations (reservations ✔) |
 | P5 verify | ✗ same |
 | P6 synth | ✗ same; allocate IDs before fan-out |
-| Benchmark | ✗ `scripts/bench.py` / `dr bench` with baseline numbers |
+| Benchmark | ✔ `scripts/run_benchmark.py` + published baseline in `docs/benchmarks.md` (source recall 0.80, claim recall 0.20, quote integrity 0.80) |
 
 ---
 
