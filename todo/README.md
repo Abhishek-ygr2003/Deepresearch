@@ -12,7 +12,7 @@ This folder is the working plan for taking `dr` from "impressive portfolio proje
 | Tests | 294 passed in ~29s, ~83% line+branch coverage |
 | Git | committed and pushed; fixture-fix + handoff + quality commits on top of `63041ed` |
 | License | MIT |
-| CI | GitHub Actions matrix (Linux 3.11–3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gate; green for `d763685` |
+| CI | GitHub Actions matrix (Linux 3.11–3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gate; green for `3ff7460` (6/6 jobs) |
 | Container | Dockerfile + compose with SearXNG (not yet build-tested — no Docker here) |
 | Distribution | not on PyPI; wheel installs cleanly in a fresh venv |
 | Docs | MkDocs Material site builds with `--strict` |

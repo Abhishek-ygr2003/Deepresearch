@@ -10,7 +10,7 @@ Last updated: 2026-12-16 (after commits `5cb6eee`, `afb9a02`, `63041ed` and the 
 | # | Module | Status | Achieved | Remaining (next) |
 |---|---|---|---|---|
 | M1 | Release hygiene & community files | **DONE** | LICENSE (MIT), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, issue/PR templates, `.gitignore` | - |
-| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix (Linux 3.11-3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gates; CI green for `d763685` (6/6 jobs); wheel built and installed in a clean venv (web assets present); release workflow, Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`, pyproject metadata/extras/URLs, `docs` extra, `py.typed` | Docker CLI was not installed on this machine, so `docker compose up` is untested; configure PyPI trusted publisher; optional coverage badge |
+| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix (Linux 3.11-3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gates; CI green for `3ff7460` (6/6 jobs); wheel built and installed in a clean venv (web assets + `py.typed` present); release workflow, Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`, pyproject metadata/extras/URLs, `docs` extra | Docker CLI was not installed on this machine, so `docker compose up` is untested; configure PyPI trusted publisher; optional coverage badge |
 | M3 | Storage & SQLite safety | **DONE** (core) | Per-thread connections, `busy_timeout=5000`, WAL, close-all, `budget_reservations`, `PRAGMA user_version` schema v2, idempotent legacy migrations, `Store.schema_version` / `migrations_applied`, `migrate_database`, `dr migrate`, SQLite chat/embedding caches | Close Store on every CLI path (audit); optional stale-reservation sweep on startup |
 | M4 | Budget gate | **PARTIAL** | Atomic token reservation before dispatch; reservation released on success/failure; `tokens_reserved` in status/UI snapshot; StubStore fallback | Per-phase caps, `max_cost_usd`, stale-reservation cleanup, budget burn-down UI |
 | M5 | Provider / LLM layer | **DONE** (core) | `src/dr/providers/` (`ChatBackend` protocol, `Capabilities`, `OpenAIBackend`, presets openai/lmstudio/ollama/vllm/openrouter, `register_backend`, `resolve_spec`); flat or mapping-shaped role config with per-role `backend`/`base_url`/`api_key_env`/`json_schema` overrides; bearer auth, schema-400 fallback, error scrubbing, LM Studio probe, `/models` discovery owned by backend; LLM facade keeps retries, budget, ledger, truncation/length handling; `dr init` presets incl. ollama defaults + openrouter | Use `models.context_window` in doctor/planner truncation checks; expose reasoning/vision capability flags to phases; per-model endpoint when two roles share one model ID (currently one endpoint per model ID, documented) |
@@ -58,7 +58,7 @@ Last updated: 2026-12-16 (after commits `5cb6eee`, `afb9a02`, `63041ed` and the 
   `docker-compose.yml` (`dr` + SearXNG + volume + healthcheck), `run.docker.yaml`.
 - `[project.optional-dependencies]`: `test`, `dev`, `docs`, `rerank`, `telemetry`,
   `exports`, `all`.
-- CI run `49699324776` for `d763685` is green (all 6 jobs, including Windows and docs).
+- CI run `49701759548` for `3ff7460` is green (all 6 jobs, including Windows and docs).
   The run for `63041ed` had failed only on Windows because an unanchored `.gitignore`
   `site/` rule had excluded `tests/fixtures/site/`; the rule is now anchored and the
   fixture pages/PDF are committed (`.gitattributes` marks PDFs binary).
