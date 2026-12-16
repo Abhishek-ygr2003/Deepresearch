@@ -51,7 +51,7 @@ Copy this into the release PR. Every box must be checked or explicitly waived wi
 - [ ] Wheel installs in a fresh venv; `dr --help` works
 - [ ] Web assets present in the wheel
 - [ ] Docker image builds and runs
-- [ ] `pip install deepresearch==<version>` from TestPyPI works
+- [x] `pip install dr-research==0.3.0` from PyPI works (published via trusted publishing; verified on the JSON API)
 
 ---
 

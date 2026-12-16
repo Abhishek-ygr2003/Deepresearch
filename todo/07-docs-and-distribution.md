@@ -72,7 +72,7 @@ Order:
 
 ## 5. Distribution
 
-- [ ] PyPI: `pip install deepresearch` (check the name is free; otherwise `dr-research`).
+- [x] PyPI: `pip install dr-research` (`deepresearch` was taken by another author; shipped as `dr-research` 0.3.0).
 - [ ] Docker Hub / GHCR image: `ghcr.io/<you>/dr:latest`.
 - [ ] `winget` and `brew` are optional; skip until v1.0.
 - [ ] GitHub Releases with changelog and artifacts.

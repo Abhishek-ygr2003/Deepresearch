@@ -58,6 +58,14 @@ non-public destinations and rechecks every redirect.
 
 Requirements: Python ≥ 3.11 and one OpenAI-compatible model backend.
 
+Install the published package (the CLI command is `dr`):
+
+```powershell
+pip install dr-research
+```
+
+Or install editable from a clone, with the test tools:
+
 ```powershell
 # 1. Install (editable, with test tools)
 python -m venv .venv

@@ -74,12 +74,12 @@ Last updated: 2026-12-16 (after commits `5cb6eee`, `afb9a02`, `63041ed` and the 
       from inside the container. No Docker CLI/WSL on this machine, so this is covered by
       the CI `docker` job (compose validation, image build, CLI run, `/api/health` probe);
       a real `compose up` against a host model endpoint is still untested.
-- [ ] Configure PyPI trusted publishing and push a tag. Done so far: the GitHub `release`
-      environment exists (created via API, no protection rules) and the distribution is
-      renamed to `dr-research` (`deepresearch` was taken on PyPI; the CLI stays `dr`).
-      The pending publisher now exists on pypi.org (project `dr-research`,
-      `Abhishek-ygr2003/Deepresearch`, `release.yml`, env `release`); still needed:
-      push the `v0.3.0` tag — see `docs/development.md`.
+- [x] Configure PyPI trusted publishing and push a tag. Done: GitHub `release`
+      environment (created via API, no protection rules); distribution renamed to
+      `dr-research` (`deepresearch` was taken on PyPI; the CLI stays `dr`); pending
+      publisher registered on pypi.org (`Abhishek-ygr2003/Deepresearch`, `release.yml`,
+      env `release`); tag `v0.3.0` pushed — `dr-research` 0.3.0 is live on PyPI
+      (verified via the JSON API). See `docs/development.md`.
 - [ ] Optional coverage badge / Windows 3.11/3.13 jobs.
 
 ---
@@ -345,10 +345,11 @@ non-loopback binding (keep loopback default); queue > 1 run in UI worker.
       `run.sample.yaml` on Ollama (`qwen3:8b`, DuckDuckGo): unedited report, coverage,
       claim graph, and manifest plus a reproduction README; the five dashboard
       screenshots and the GIF come from that run's UI.
-- [ ] Publish to PyPI as `dr-research` and the GHCR image. Name check via the PyPI
-      JSON API: `deepresearch` is taken (0.0.1, another author) and `dr` is taken;
-      `dr-research` is free and is now the distribution name in `pyproject.toml`. The
-      pending publisher was created on pypi.org (2026-12-16); left: the `v0.3.0` tag.
+- [x] Publish to PyPI as `dr-research`. Name check via the PyPI JSON API:
+      `deepresearch` is taken (0.0.1, another author) and `dr` is taken; `dr-research`
+      is the distribution name in `pyproject.toml` and 0.3.0 was published via trusted
+      publishing on 2026-12-16 (tag `v0.3.0`; verified live on the JSON API).
+- [ ] Publish the GHCR container image (not started).
 - [x] Curated `evals/benchmark.jsonl` (10 maintainer-reviewed cases) and published
       `docs/benchmarks.md`. Real runs on Ollama/Qwen3-8B (commit `a551970`, 2026-12-16):
       source recall 0.80, P@5 0.20, MRR 0.72, nDCG 0.81, claim recall 0.20, quote

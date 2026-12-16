@@ -275,7 +275,10 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 - PyPI: `deepresearch` name was taken, distribution renamed to `dr-research` (CLI/import
   stay `dr`). GitHub `release` environment created via API. Maintainer registered the
   pending trusted publisher on pypi.org (`Abhishek-ygr2003/Deepresearch` +
-  `release.yml` + env `release`). Next: tag `v0.3.0` on `main` to publish.
+  `release.yml` + env `release`). Tag `v0.3.0` pushed on `ac5020f`; the release
+  workflow published `dr-research` 0.3.0 to PyPI (trusted publishing) and the GitHub
+  release was created — verified live via `pypi.org/pypi/dr-research/json`.
+  Main CI on `ac5020f` green on all 7 jobs (incl. Windows + Docker).
 - Gates at commit time: 294 passed, 82.73% coverage, ruff + mypy clean. Docs build
   `--strict` passes.
 

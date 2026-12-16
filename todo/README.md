@@ -30,7 +30,7 @@ This folder is the working plan for taking `dr` from "impressive portfolio proje
 
 **Definition of done for v1.0**
 
-- [ ] `pip install deepresearch` works on Windows/macOS/Linux, Python 3.11–3.13
+- [x] `pip install dr-research` works on Windows/macOS/Linux, Python 3.11–3.13
 - [x] `dr init` produces a working config for Ollama, LM Studio, vLLM, or any OpenAI-compatible endpoint (also OpenRouter)
 - [ ] `dr doctor` diagnoses the 10 most common setup failures with fixes
 - [ ] A new user gets a cited report in under 10 minutes following the README

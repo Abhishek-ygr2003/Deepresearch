@@ -68,8 +68,8 @@ Publishing uses PyPI trusted publishing, so no API token is stored in the repo:
 3. Push a tag: `git tag v0.3.0 && git push origin v0.3.0`. The workflow builds the wheel,
    publishes it, and opens the GitHub release.
 
-Unless the tag is pushed, `pip install dr-research` will not resolve yet — the README only
-documents the editable install until the first publish lands.
+`dr-research` 0.3.0 was published this way on 2026-12-16 (tag `v0.3.0`); the README
+documents `pip install dr-research` alongside the editable installs.
 
 ## Docker
 
