@@ -238,7 +238,8 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
   expanded `test_rerank.py` / `test_doctor.py`. Coverage 72% → ~83%; CI installs
   `[exports]` and enforces `--cov-fail-under=80`.
 - Fixed writer fallback return arity, missing-run guards in `dr resume/status/evaluate`,
-  CI fixture ignore bug, and shipped `py.typed` plus README badges.
+  CI fixture ignore bug, and shipped `py.typed` plus README badges. The golden-E2E time
+  cap is now 30s (10s was too tight under coverage on CI).
 - Suite: 294 passed (~29s). Committed and pushed; CI watched to green.
 - Still blocked/deferred: Docker smoke test (no Docker CLI), real-model sample/GIF
   (no model endpoint), curated benchmark, PyPI trusted publisher.

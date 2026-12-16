@@ -35,7 +35,8 @@ the failure modes that matter.
   - budget ledger totals equal the sum of recorded calls
 - [ ] Run it twice; second run resumes and produces the same report.
 
-**Acceptance:** < 10s, no network, catches regressions in phase wiring.
+**Acceptance:** < 30s wall clock (CI coverage runs vary; a 10s cap was too tight), no
+network, catches regressions in phase wiring.
 
 ---
 

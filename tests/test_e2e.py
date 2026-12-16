@@ -249,7 +249,7 @@ def test_golden_pipeline_produces_cited_verified_report_and_resumes(tmp_path, mo
         logs: list[str] = []
         summary = execute(cfg, paths, run_id, store, log=logs.append)
         elapsed = time.perf_counter() - started
-        assert elapsed < 10, f"golden E2E took {elapsed:.1f}s"
+        assert elapsed < 30, f"golden E2E took {elapsed:.1f}s"
 
         run = store.run(run_id)
         assert summary["status"] == "done"
