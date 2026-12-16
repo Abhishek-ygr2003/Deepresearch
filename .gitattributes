@@ -1,0 +1,2 @@
+# Keep binary fixtures byte-exact (no EOL conversion on checkout).
+*.pdf binary

@@ -13,8 +13,8 @@ coverage.xml
 htmlcov/
 .ruff_cache/
 .mypy_cache/
-docs/site/
-site/
+/docs/site/
+/site/
 *.log
 .DS_Store
 Thumbs.db
