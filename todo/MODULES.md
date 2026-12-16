@@ -361,7 +361,8 @@ tenant-scoped authorization. Keep loopback-only/no-auth as the local default.
       recall 0.20, quote integrity 0.80, 10.4 verified claims/run. Two cases verified
       zero claims (quote integrity 0.00 by definition — those runs had no quotes to check).
 - [ ] Launch posts (Show HN, r/LocalLLaMA, LinkedIn) and README badges. LinkedIn post
-  prepared with the v0.3.1 release (2026-12-16); Show HN / r/LocalLLaMA still open.
+  published 2026-12-16 with the v0.3.1 release (five `docs/media/` screenshots,
+  verified live on the profile activity feed); Show HN / r/LocalLLaMA still open.
 - [x] Portfolio site copy updated in the `portfolio` project (commit `fae0c3b`): the dr
   card reads "294 automated tests · ~83% coverage · budget-gated runs · SQLite
   ledger" with a portability highlight; pushed to `main`, Vercel-deployed, and verified

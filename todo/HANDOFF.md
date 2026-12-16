@@ -6,7 +6,8 @@ published benchmark nDCG was recalculated on the stored artifacts in the fixed
 evaluator (mean 0.72 — a correction, not an improvement); 306 tests at ~84%
 coverage; ruff/mypy/mkdocs/package-build green, Docker smoke via CI. Optional open
 items: GHCR image, Show HN / r/LocalLLaMA posts, portfolio card count refresh
-(294 → 306) in the `portfolio` project.
+(294 → 306) in the `portfolio` project. LinkedIn announcement posted 2026-12-16
+(verified live on the profile activity feed).
 **Branch:** `main` · **Remote:** `origin` → `https://github.com/Abhishek-ygr2003/Deepresearch.git`
 **Worktree note:** still check `git status --short` before beginning; see `AGENTS.md`
 for working rules (preserve pre-existing changes, verify audit hypotheses in code).
@@ -357,6 +358,25 @@ with the enterprise storage work.
   `portfolio` project.
 - Next: v0.4 bounded gap loop (HANDOFF §5 item 3). Launch posts: LinkedIn with
   the v0.3.1 release; Show HN / r/LocalLLaMA still open.
+
+### 2026-12-16 — v0.3.1 shipped: PyPI verified, LinkedIn announcement posted
+
+- Committed `97afa88` (`fix: v0.3.1 hardening (audit items 1-7) + recalculated
+  benchmark nDCG`), pushed to `main`, tagged `v0.3.1`. Release workflow
+  `49723109250` succeeded (trusted publishing to PyPI); CI run `49723101247`
+  green on all 7 jobs including the Docker smoke job. `dr-research` 0.3.1
+  verified live via `pypi.org/pypi/dr-research/json`.
+- LinkedIn announcement posted on profile `abhishek-yadav-266716226` with the
+  five `docs/media/` screenshots; verified live on the profile activity feed.
+  Copy kept the published numbers as-is — nDCG 0.72 framed as a defect
+  correction, claim recall 0.20 stated plainly — with `pip install dr-research`
+  and the repo link. (Posting note: pasting URLs into the composer turns it into
+  a link share and hides the Media button; dismissing the link preview restores
+  media attach.)
+- Docs-only follow-up: this entry, MODULES launch-posts item ticked for LinkedIn,
+  stop point refreshed. Still open: Show HN / r/LocalLLaMA posts, GHCR image,
+  portfolio card count refresh (294 → 306 / ~83% → ~84%) in the `portfolio`
+  project. Next feature work: v0.4 bounded gap loop (§5 item 3).
 
 ---
 
