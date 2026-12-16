@@ -46,7 +46,7 @@ def _fallback(question: str) -> list[dict]:
 def _area_queries(area: str) -> list[str]:
     words = re.findall(r"[A-Za-z0-9]+", area)
     first = " ".join(words[:12])
-    second = " ".join(words[:6] + ["India", "official", "data"])
+    second = " ".join(words[:6] + ["report", "statistics", "analysis"])
     return [query for query in dict.fromkeys((first, second)) if query]
 
 

@@ -1,221 +1,93 @@
-# P1 — UX and Customization
+# P1/P2 — UX, Configuration, and Operations
 
-Goal: a stranger can go from zero to a cited report without reading source code, and a power
-user can tune every meaningful knob without forking.
+Goal: a new user can configure a local run and understand its evidence, while an operator
+can safely deploy a shared service. Preserve strict config validation and keep local mode
+usable without extra infrastructure. Release order is in `08-roadmap.md`.
 
----
+## Current state
 
-## 1. New commands
+- [x] `dr init`, `dr doctor`, `dr models`, `dr export`, `dr migrate`, `dr prompts`, and
+  `dr serve` exist; `dr research --no-cache` is supported.
+- [x] `dr init` offers backend presets and writes a config; the wizard experience and
+  generated profile/preset model need further polish.
+- [x] Config schema is strict, generated reference is checked for drift, and prompt
+  overrides plus prompt hashes are supported.
+- [x] Web UI shows run status, report, claims, graph, exports, and events; API-only mode
+  and completion webhooks are available.
+- [ ] Live progress, richer comparison/claim browsing, configurable research controls,
+  multi-run queue, authentication, and tenant-aware administration remain.
 
-| Command | Purpose | Size |
-|---|---|---|
-| `dr init` | Interactive wizard: backend, model IDs, search, budget, writes `run.yaml` | M |
-| `dr doctor` | Check Python, deps, endpoint, model IDs, context, SearXNG, disk, ports | M |
-| `dr models` | List models from the endpoint; probe chat/embed/json_schema | S |
-| `dr serve` | Run the API without the UI (for automation) | M |
-| `dr export <run> --pdf|docx|pptx|md` | One-shot export from CLI | S |
-| `dr ask <run> "question"` | Query an existing corpus (RAG only, no new fetch) | M |
-| `dr diff <runA> <runB>` | Compare claims, sources, coverage | M |
-| `dr clean` | Prune raw/clean files not referenced by any run | S |
-| `dr backup` / `dr restore` | Zip a project's DB + artifacts | S |
-| `dr bench` | Reproducible performance harness | M |
-| `dr migrate` | DB/config schema upgrades with a report | M |
+## 1. First-run and troubleshooting workflow (M)
 
-**Acceptance:** `dr init` on a clean machine produces a config that `dr doctor` passes and
-`dr research -c run.small.yaml` completes.
+- [ ] Make `dr init` guide users through backend/model discovery, search setup, budgets,
+  output path, and an optional sample run; do not silently select machine-specific models.
+- [ ] Make `dr doctor` distinguish required failures from optional capabilities and print
+  actionable remediation for missing models, endpoints, exports, and search providers.
+- [ ] Add a stable error-code catalogue only for errors users can act on; keep the concise
+  cause + next step in CLI and UI.
+- [ ] Add a `quickstart` flow that ends with a cited report and links to the evidence,
+  coverage reasons, and limitations.
 
----
+**Acceptance:** clean config examples validate; tests assert actionable messages for the
+common setup failures and ensure no credentials appear in output.
 
-## 2. Configuration surface (what to add)
+## 2. User-facing research controls (M)
 
-Keep strict validation (`extra="forbid"`), but expose the knobs users actually need.
+- [ ] Expose the research-loop controls (`max_passes`, pass strategy, per-pass limits,
+  stop thresholds) with conservative defaults and clear cost/budget implications.
+- [ ] Expose source-quality policy (allow/deny domains, source tiers, recency/language)
+  without encouraging users to treat domain tier as proof of truth.
+- [ ] Add named quick/balanced/deep profiles only when each maps to documented, tested
+  settings; allow profile overrides with normal validation.
+- [ ] Keep prompt selection/version visible and record the effective prompt hashes in the
+  run manifest (already supported for existing prompts).
 
-### Providers and models
+**Acceptance:** generated config docs match the schema; profile tests cover precedence,
+invalid settings, and backward-compatible config loading.
 
-```yaml
-models:
-  base_url: http://127.0.0.1:1234/v1
-  api_key_env: ""
-  backend: openai            # openai | ollama | vllm
-  planner:   { model: ..., backend: openai, temperature: 0.2, max_tokens: 900 }
-  extractor: { model: ..., backend: openai }
-  writer:    { model: ..., backend: openai, reasoning_effort: none }
-  verifier:  { model: ..., backend: openai }
-  embedder:  { model: ..., backend: openai, dimensions: 768 }
-  reranker:  { model: "", device: cpu, batch: 32 }
-  context_window: 65536
-  request_timeout_s: 300
-```
+## 3. CLI and report usability (M)
 
-### Budget
+- [ ] Add structured progress events (`--json` NDJSON) without mixing human text into the
+  machine-readable stream; retain quiet and log-file options.
+- [ ] Add `dr status --watch`, run comparison, and safe backup/restore workflows.
+- [ ] Improve coverage and rejected-claim output so users can distinguish search misses,
+  fetch failures, extraction failures, and verifier rejection.
+- [ ] Offer report templates/citation styles only after each format preserves the same
+  quote and claim-ID invariants.
 
-```yaml
-budget:
-  wall_clock_min: 45
-  max_pages: 80
-  max_tokens: 1_500_000
-  max_subquestions: 20
-  soft_stop_ratio: 0.8
-  max_cost_usd: 0            # 0 = no cap; uses a price table
-  phases:                    # optional per-phase caps
-    p4: { max_tokens: 600_000 }
-    p6: { max_tokens: 300_000 }
-  on_exhausted: report       # report | stop
-```
+**Acceptance:** CLI tests validate output schemas and exit codes; exported reports preserve
+all citation targets and verification status.
 
-### Quality
+## 4. Dashboard workflow (M/L)
 
-```yaml
-quality:
-  max_source_tier: 3
-  min_source_tier: 1
-  min_extract_chars: 800
-  min_claim_relevance: 0.72
-  max_claims_per_chunk: 5
-  max_quote_words: 20
-  require_primary_for: [statistic, date, legal]
-  dedup:
-    simhash_distance: 3
-    semantic_threshold: 0.95
-  domains:
-    allow: []                # empty = all public
-    deny: [pinterest.com, quora.com]
-  date_range: { after: "", before: "" }
-  language: en
-```
+- [ ] Add live event streaming, phase/budget progress, and explicit queued/running/stopped/
+  failed states.
+- [ ] Add filters to the claim explorer (verification status, source, tier, contested) and
+  direct navigation from claims to source quotes.
+- [ ] Add run comparison and settings editing with schema validation and a preview before
+  writing config.
+- [ ] Keep API pagination and project/run lookup bounded as run counts grow.
 
-### Search
+**Acceptance:** browser tests cover empty/loading/error states, filtering, report export,
+and concurrent run submission; server tests enforce authorization on every endpoint.
 
-```yaml
-search:
-  backend: auto              # auto | searxng | ddg | brave | tavily
-  searxng_url: http://127.0.0.1:8080
-  results_per_query: 8
-  timeout_s: 20
-  categories: [general, news]
-  time_range: ""             # day | week | month | year
-  region: ""
-  safesearch: 1
-  per_domain: 3
-```
+## 5. Shared-service safety and administration (L)
 
-### Fetch
+- [ ] Refuse non-loopback binding without an explicit authenticated configuration; make
+  insecure opt-in loud and auditable.
+- [ ] Add API-key/OIDC authentication, role checks, tenant/project scoping, quotas, and
+  key rotation/revocation only alongside cross-tenant negative tests.
+- [ ] Document local-only, shared-host, and enterprise deployment profiles with threat
+  boundaries, backup/restore, upgrades, and data-retention behavior.
 
-```yaml
-fetch:
-  user_agent: "dr/0.3 (+https://github.com/...)"
-  max_html_mb: 4
-  max_pdf_mb: 64
-  pdf_max_pages: 80
-  cache_ttl_h: 24
-  per_domain: 2
-  robots: false
-  proxy: ""
-```
+**Acceptance:** unauthenticated remote access is denied by default; role and tenant
+authorization tests cover every resource operation; deployment docs are reproducible.
 
-### Report
+## 6. Configuration and customization discipline
 
-```yaml
-report:
-  template: technical        # technical | executive | due_diligence | lit_review
-  tone: neutral
-  length_words: 1800
-  citation_style: numeric    # numeric | author_year | footnote
-  include:
-    coverage: true
-    contested: true
-    rejected: true
-    graph: true
-    manifest: true
-  exports: [md, pdf]
-  language: en
-```
-
-### Prompts and plugins
-
-```yaml
-prompts:
-  dir: prompts/              # override any built-in prompt by name
-  version: 1
-plugins:
-  - dr_plugin_example
-cache:
-  enabled: true
-  dir: data/.cache
-telemetry:
-  otlp_endpoint: ""
-  sample_ratio: 1.0
-ui:
-  host: 127.0.0.1
-  port: 8765
-  auth_token_env: ""
-```
-
-**Acceptance:** every field appears in the generated config reference with type, default, and
-effect. A test asserts `Config.model_json_schema()` matches `docs/config.md`.
-
----
-
-## 3. Presets
-
-- [ ] `presets/quick.yaml` (8 min / 12 pages)
-- [ ] `presets/balanced.yaml` (45 min / 80 pages)
-- [ ] `presets/deep.yaml` (2 h / 200 pages, verifier + contested emphasis)
-- [ ] `presets/legal.yaml` (primary sources only, strict quotes, footnote citations)
-- [ ] `presets/market.yaml` (news, recency, tier ≤ 2)
-- [ ] `dr research --preset deep --question "..."` merges a preset with the base config.
-
-**Acceptance:** presets validate against the schema and are covered by a smoke test.
-
----
-
-## 4. Prompt customization
-
-- [ ] Move prompt strings out of `claims.py`, `verify.py`, `report/synth.py`, `phases/p1_plan.py`
-  into `prompts/<role>/<task>.md` with `{placeholders}`.
-- [ ] Load order: built-in → `prompts.dir` → CLI override.
-- [ ] Add `dr prompts list|show|diff` to inspect effective prompts.
-- [ ] Version prompts and record the version in `run_manifest.json` (reproducibility).
-
-**Acceptance:** changing `prompts/writer/section.md` changes the output without touching code.
-
----
-
-## 5. Progress and observability
-
-- [ ] Rich/TUI progress: phase, page count, tokens, ETA, current URL.
-- [ ] `--quiet`, `--json` (newline-delimited events), `--log-file`.
-- [ ] `dr status --watch` refreshes every 2s.
-- [ ] UI: live SSE log stream, per-phase timing, budget burn-down chart.
-- [ ] Every event already lands in SQLite (`store.add_event`) — surface it in a timeline view.
-
-**Acceptance:** a run can be monitored from a second terminal without tailing logs.
-
----
-
-## 6. UI improvements
-
-- [ ] Settings editor that writes a validated `run.yaml` (no hand-editing).
-- [ ] Run comparison view (two runs side by side).
-- [ ] Claim explorer: filter by status, tier, source, contested; jump to quote.
-- [ ] Interactive graph (click node → claims/sources).
-- [ ] Benchmark dashboard: metrics per run, trend over time.
-- [ ] Optional auth token for non-loopback binding (currently refused by design — keep it).
-- [ ] Export buttons already exist behind the `exports` extra; show a clear install hint.
-
-**Acceptance:** a non-technical user can start, monitor, and download a report without a
-terminal.
-
----
-
-## 7. Error messages
-
-- [ ] One-line cause + one-line fix for every common failure:
-  - endpoint down → "start LM Studio / set models.base_url"
-  - model not found → list available IDs
-  - context too small → current vs required, suggest `context_window`
-  - SearXNG down → "falling back to DDG" (already happens; say it)
-  - schema rejected → "backend lacks json_schema; using prompt fallback"
-- [ ] Add an error code (`DR-E012`) to each, documented in `docs/errors.md`.
-
-**Acceptance:** `dr doctor` reproduces and explains the top 10 GitHub issues.
+- [ ] Keep settings typed, bounded, and documented; reject unknown keys and unsafe
+  combinations rather than silently ignoring them.
+- [ ] Generate config documentation from the schema and retain the existing drift test.
+- [ ] Keep secrets in environment/secret stores, never in manifests, UI state, or logs.
+- [ ] Keep plugins/connectors behind explicit interfaces and trust boundaries; defer a
+  general plugin system until core interfaces stabilize.

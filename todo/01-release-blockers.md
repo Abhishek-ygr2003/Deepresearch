@@ -1,127 +1,66 @@
-# P0 — Release Blockers
-
-Nothing below is optional. A stranger cannot use, trust, or cite the project until these
-are done.
+# P0 — v0.3.0 Release Blockers (Done) & v0.3.1 Critical Fixes
 
 ---
 
-## 1. Commit and publish the real state
+## Part 1 — v0.3.0 Release Blockers (DONE)
 
-**Problem:** GitHub has one commit (`6fc5e6b`, 2026-12-10). The working tree has 24 modified
-and 25 untracked files, including the entire web UI, verifier, synthesis, exports, evals,
-telemetry, and 17 test files. Anyone visiting the repo sees a much smaller project.
-
-**Do**
-
-- [ ] Commit in logical groups (S each):
-  1. `feat: verifier + synthesis (p5, p6, report/)`
-  2. `feat: web UI (web.py, web/)`
-  3. `feat: exports + telemetry + reranker`
-  4. `feat: evaluation harness + benchmark template`
-  5. `test: expand suite to 115 tests`
-  6. `docs: README, run.small.yaml, examples`
-- [ ] Push to `main`.
-- [ ] Verify the GitHub README renders correctly (no broken relative links).
-
-**Acceptance:** `git status --short` is empty; the GitHub tree contains `src/dr/web/`,
-`src/dr/report/synth.py`, `evals/`, and `tests/test_web.py`.
+- [x] **1. Commit and publish the real state** — Committed and pushed to `main` (294 tests, web UI, verifier, synthesis, exports, evals).
+- [x] **2. License** — MIT `LICENSE`, `pyproject.toml`, README badge.
+- [x] **3. CI** — `.github/workflows/{ci,release}.yml` (Linux/Windows matrix, ruff, mypy, pytest ≥ 80%, docs build, package build, docker smoke test).
+- [x] **4. Packaging correctness** — Published `dr-research==0.3.0` to PyPI via trusted publishing; `py.typed` and `web/` assets bundled.
+- [x] **5. Docker** — `Dockerfile`, `docker-compose.yml` (with SearXNG), `run.docker.yaml`, `.dockerignore`, CI `docker` job green.
+- [x] **6. Demo artifact** — `examples/sample-run/`, `docs/media/demo.gif`, 5 dashboard screenshots.
+- [x] **7. Truthful docs** — README/docs updated; real 10-case benchmark published in `docs/benchmarks.md`.
+- [x] **8. Security baseline** — `SECURITY.md`, `bandit` + `pip-audit` clean, SSRF guard on fetch, key redaction, untrusted-data prompts.
 
 ---
 
-## 2. License
+## Part 2 — v0.3.1 P0 Rough Edges, Bugs & Hardcoded Footguns (DONE)
 
-**Problem:** no `LICENSE` file. Without one, nobody may legally reuse the code.
+These were discovered by direct code audit of v0.3.0 and were fixed before adding iterative search or multi-user architecture. All seven items shipped in v0.3.1 (2026-12-16) with regression tests; the benchmark nDCG values were recalculated on the stored run artifacts (mean 0.81 → 0.72, all other metrics unchanged).
 
-- [ ] Add `LICENSE` — MIT for maximum adoption, Apache-2.0 if you want a patent grant.
-- [ ] Add the license field to `pyproject.toml` (`license = {text = "MIT"}`).
-- [ ] Add a short "License" section to the README.
-- [ ] Confirm every bundled asset (fonts, JS) is compatible.
+### 1. Remove hardcoded `"India"` query injection (`src/dr/phases/p1_plan.py`) — DONE (v0.3.1)
+- **Problem:** `_area_queries()` at `p1_plan.py:49` hardcodes `second = " ".join(words[:6] + ["India", "official", "data"])`. Any non-India research brief whose planner triggers fallback gets silently biased toward India.
+- **Do:** Replace hardcoded `"India"` with neutral authoritative suffixes (e.g. `["report", "statistics", "analysis"]`) or scope terms parsed via `brief.parse_brief(question).scope`.
+- **Acceptance:** Unit test in `tests/test_plan.py` asserts `_area_queries("European grid storage")` never injects `"India"`. (S)
 
-**Acceptance:** GitHub shows the license badge; `pip show deepresearch` prints it.
+### 2. Fix stale `"deepresearch"` PyPI package names & uvicorn hint (`src/dr/doctor.py`, `src/dr/cli.py`) — DONE (v0.3.1)
+- **Problem:** `doctor.py:120,127,134` and `cli.py:443` tell users `pip install "deepresearch[exports]"` / `"deepresearch[rerank]"`, which installs the wrong third-party PyPI package (`dr-research` is the published package). `cli.py:331,546` tells users to `pip install uvicorn` even though `uvicorn` is a core dependency.
+- **Do:** Update all install hints to `dr-research` (`pip install "dr-research[exports]"`, `"dr-research[rerank]"`).
+- **Acceptance:** `rg -n "pip install.*deepresearch" src/` returns 0 matches; `tests/test_doctor.py` asserts `dr-research`. (S)
 
----
+### 3. Fix CLI `Store` connection leaks & `--to` / `--data-dir` bugs (`src/dr/cli.py`) — DONE (v0.3.1)
+- **Problem:**
+  1. `cmd_research`, `cmd_resume`, `cmd_status`, `cmd_inspect`, `cmd_stop`, `cmd_promote`, and `cmd_projects` open `Store(paths.db)` without `try...finally: store.close()`. On Windows this leaks SQLite handles and WAL files.
+  2. `cmd_promote` defines `--to` (`default="library"` at line 611) and ignores `args.to`, hardcoding `library_paths(args.data_dir)` at line 242.
+  3. `main()` at line 699 hardcodes `args.data_dir = args.data_dir or "data"` for `status`/`resume`/`inspect`/`stop`/`projects`/`evaluate`/`export`, ignoring `paths.data_dir` if configured in `run.yaml`.
+- **Do:** Wrap every `Store(...)` in `contextlib.closing` or `try...finally: store.close()`; pass `slugify(args.to)` to `project_paths(args.data_dir, ...)` when `--to != "library"`; honor `paths.data_dir` from `run.yaml` if present when `--data-dir` is omitted.
+- **Acceptance:** Tests for `promote --to custom_lib`, `--data-dir` from `run.yaml`, and zero unclosed SQLite connections on Windows. (S)
 
-## 3. CI
+### 4. Fix `nDCG > 1.0` math bug (`src/dr/evaluate.py`) — DONE (v0.3.1)
+- **Problem:** `evaluate.py:108-126` counts *multiple* pages from the same expected domain in `relevant_ranks` while `ideal` caps at `len(expected_sources)`, producing impossible nDCG scores like `1.50` (`who-malaria-2023`) and `1.43` (`who-obesity-2024`) in `docs/benchmarks.md`.
+- **Do:** Deduplicate `ranked_sources` by normalized expected domain (keeping best rank per expected domain) OR compute `ideal` over `len(relevant_ranks)` so `0.0 ≤ nDCG ≤ 1.0` strictly.
+- **Acceptance:** Property + unit test in `tests/test_evaluate.py` verifies `0.0 <= nDCG <= 1.0` even when 5 URLs match 1 expected domain. (S)
 
-**Problem:** no `.github/`. Regressions are invisible.
+### 5. Fix constant `0.6` claim confidence & noisy `mark_contested()` (`src/dr/claims.py`, `src/dr/clean/triples.py`) — DONE (v0.3.1)
+- **Problem:**
+  1. `claims.py:331` inserts every claim with hardcoded `confidence = 0.6`. As a result, `synth.py:233` sorting by `(-confidence, id)` degenerates to raw insertion order (`id`).
+  2. `mark_contested()` (`claims.py:386-403`) compares `normalize_text(subject), normalize_text(predicate)` and `normalize_text(object)` **without** stripping leading articles (`a`/`an`/`the`) on `object` and without checking distinct domains. In `examples/sample-run/report.md`, `"Factorial — launched | a 40Ah all-solid-state battery"` and `"Factorial — launched | 40Ah all-solid-state battery"` from the same page were flagged as "contested."
+- **Do:**
+  - Normalize articles on both `subject` and `object` in `clean/triples.py` and in `mark_contested()`.
+  - Only flag `contested = 1` when claims have meaningfully distinct normalized objects (ignoring punctuation/articles/unit formatting variants like `Mn` vs `million`, or ideally confirmed across distinct domains/sources).
+  - Compute initial claim confidence dynamically from source tier (`tier=1 → 0.85`, `tier=2 → 0.75`, `tier=3 → 0.60`, `tier=4 → 0.45`) and verifier verdict (`supported` boost vs `partial` penalty).
+- **Acceptance:** Regression test with the `Factorial 40Ah` pair proves `contested == 0`; tier-1 claims sort ahead of tier-3 claims in synthesis. (M)
 
-- [ ] `.github/workflows/ci.yml`:
-  - matrix: Python 3.11, 3.12, 3.13 × ubuntu-latest, windows-latest
-  - steps: checkout → setup-python → `pip install -e ".[test]"` → `ruff check .` →
-    `pytest -q --cov=dr --cov-report=xml`
-  - cache pip
-- [ ] `.github/workflows/release.yml` on tag `v*`: build sdist+wheel, publish to PyPI
-  (trusted publishing), attach artifacts.
-- [ ] Add status badge to README.
+### 6. Fix `web.py` hardcoded version, `"lm_studio"` health key, and webhook SSRF (`src/dr/web.py`) — DONE (v0.3.1)
+- **Problem:**
+  1. `web.py:91` hardcodes `version="0.3.0"` instead of `__version__`.
+  2. `web.py:180,183` returns `"lm_studio": model_info` even when the backend is `ollama`/`vllm`/`openai`/`openrouter`.
+  3. `notify_webhooks()` (`web.py:60-74`) calls `httpx.post(url, ...)` without checking the SSRF guard (`clean/extract.py` validates public DNS/IPs and redirects; webhooks do not).
+- **Do:** Use `version=__version__`; return `"endpoint": model_info` (keeping `"lm_studio"` as deprecated alias until v0.5); reuse a shared public-IP/redirect SSRF validator for webhooks (controlled by `webhooks.allow_private: false` default for enterprise safety, `true` opt-in for local Docker receivers).
+- **Acceptance:** `test_serve.py` verifies SSRF-blocked webhook (`http://169.254.169.254/...`, `http://127.0.0.1:...` when `allow_private=false`) is rejected before any TCP connection. (S)
 
-**Acceptance:** a deliberately broken test fails CI on all six jobs; a tag publishes.
-
----
-
-## 4. Packaging correctness
-
-- [ ] `pip install .` in a clean venv, then `dr --help` and `python -c "import dr"`.
-- [ ] Verify `package-data` ships `web/*.html|css|js` (already declared — test it from the
-  wheel, not the source tree).
-- [ ] Add `[project.urls]` (Homepage, Repository, Issues, Changelog).
-- [ ] Add `[project.optional-dependencies] all = [...]` and a `ui` extra (the CLI message
-  says "install the 'ui' extra" but no such extra exists — see `cli.py:292`).
-- [ ] Pin lower bounds, not exact versions; test the oldest supported versions once.
-- [ ] Add `py.typed` if you want type-checking consumers.
-
-**Acceptance:** `python -m build && pip install dist/*.whl` in a fresh venv runs
-`dr research -c run.small.yaml --help` and serves `dr ui`.
-
----
-
-## 5. Docker
-
-**Problem:** the only setup path assumes Python + LM Studio + optional Docker for SearXNG.
-
-- [ ] `Dockerfile` (multi-stage, non-root user, `dr` entrypoint).
-- [ ] `docker-compose.yml` with `dr` + `searxng` + a named volume for `data/`.
-- [ ] Document that the model endpoint must be reachable from the container
-  (`host.docker.internal:1234` on Windows/macOS; `--add-host` on Linux).
-- [ ] `.dockerignore`.
-
-**Acceptance:** `docker compose up` → open `http://localhost:8765` → run the quick profile.
-
----
-
-## 6. Demo artifact
-
-**Problem:** no visual proof. Recruiters and buyers won't run a 45-minute pipeline to see it.
-
-- [ ] Commit `examples/sample-run/` with `report.md`, `coverage.md`, `graph.svg`,
-  `run_manifest.json` from a real 8-minute `run.small.yaml` run on a public question.
-- [ ] Record a 60s GIF: `dr research` → live phase logs → report tab → claim quote popover.
-- [ ] Add screenshots to `docs/media/` (run list, budget panel, claim explorer, graph).
-- [ ] Add a "What the output looks like" section at the top of the README.
-
-**Acceptance:** a reader understands the product in 20 seconds without installing anything.
-
----
-
-## 7. Truthful docs
-
-- [ ] Portfolio says "35 unit tests"; actual is 115. Fix the copy.
-- [ ] README claims "no external LLM APIs" — true, but add the exact supported backends
-  after the provider work (see `02-architecture.md`).
-- [ ] Document the real hardware floor: 16 GB RAM, model sizes, expected runtime.
-- [ ] Add a "Limitations" section: English-centric, LM Studio serializes inference,
-  single-user UI, no auth by default.
-
-**Acceptance:** every number in README/portfolio can be reproduced by a command in the repo.
-
----
-
-## 8. Security baseline
-
-- [ ] Run `pip-audit` and `bandit -r src/`; fix or document findings.
-- [ ] Confirm the SSRF guard covers IPv6, DNS rebinding, and redirect chains
-  (`tools/fetch.py` — add tests).
-- [ ] Redact API keys and absolute paths from logs and `run_manifest.json`.
-- [ ] Add `SECURITY.md` with a disclosure address.
-- [ ] Document that the UI is loopback-only and has no auth.
-
-**Acceptance:** `bandit` clean except documented false positives; SSRF test suite passes.
+### 7. Replace developer-specific default model IDs (`src/dr/config.py`) — DONE (v0.3.1)
+- **Problem:** `ModelsCfg` (`config.py:136-151`) defaults to `"groot-19b-a3b-261023"`, `"mistralai/ministral-3-14b-reasoning"`, `"swift-1.5-qwen3.8-27b-gsq-rco"`, which exist only on the original author's LM Studio box.
+- **Do:** Keep safe, widely recognized neutral defaults or require explicit model config (`dr init` / `run.yaml`), and improve `dr doctor` / `dr research` to fail fast with an actionable `dr models` hint when a configured model ID is missing from `/v1/models`.
+- **Acceptance:** Clean `dr doctor` without a `run.yaml` warns clearly instead of probing developer-only model strings. (S)

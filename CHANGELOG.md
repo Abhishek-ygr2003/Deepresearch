@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
+### Fixed
+
+- Evaluator nDCG: each expected domain now counts once (best rank) and nDCG is capped at
+  1.0. The published benchmark was recalculated on the stored run artifacts: `who-malaria-2023`
+  1.50 → 1.00 and `who-obesity-2024` 1.43 → 1.00 (mean 0.81 → 0.72); every other metric is
+  unchanged. This corrects a scoring defect — it is not a retrieval improvement.
+- CLI closes every `Store` on all exit paths; `dr promote --to <project>` is honored;
+  commands without `--data-dir` now fall back to `paths.data_dir` from `run.yaml`.
+- Stale install hints corrected (`deepresearch` → `dr-research`, uvicorn hint) in `dr doctor`
+  and CLI error messages.
+- Planner fallback queries no longer inject a hardcoded "India" bias.
+- Claim confidence is derived from source tier (0.85/0.75/0.60/0.45) and adjusted by the
+  verifier verdict instead of a constant 0.6; contested flagging ignores article variants
+  and duplicates from a single page.
+- Webhook delivery reuses the fetch SSRF validator (`webhooks.allow_private`, default
+  `false`); the health response uses an `endpoint` key (`lm_studio` kept as a deprecated
+  alias) and the FastAPI app version comes from `__version__`.
+- Default model IDs are neutral `local-model` placeholders instead of one developer's LM
+  Studio models; `dr doctor` warns on unconfigured roles and `dr research` fails fast,
+  listing configured models missing from the endpoint.
+
+## [0.3.0] - 2026-12-16
+
 ### Added
 
 - `dr doctor` — diagnoses Python, config, endpoint, models, search backend, disk, and paths.

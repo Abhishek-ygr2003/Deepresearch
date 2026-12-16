@@ -1,8 +1,15 @@
 # Handoff — Resume Here
 
-**Stop point:** 2026-12-16, after provider/prompts/cache/migrations/serve work, the docs site,
-the golden-E2E fixture CI fix, and the quality pass (full ruff/mypy, coverage gate, tests).
+**Stop point:** 2026-12-16, v0.3.1 shipped (tag `v0.3.1`). The seven v0.3.1 audit
+fixes in `todo/01-release-blockers.md` Part 2 are in, with regression tests; the
+published benchmark nDCG was recalculated on the stored artifacts in the fixed
+evaluator (mean 0.72 — a correction, not an improvement); 306 tests at ~84%
+coverage; ruff/mypy/mkdocs/package-build green, Docker smoke via CI. Optional open
+items: GHCR image, Show HN / r/LocalLLaMA posts, portfolio card count refresh
+(294 → 306) in the `portfolio` project.
 **Branch:** `main` · **Remote:** `origin` → `https://github.com/Abhishek-ygr2003/Deepresearch.git`
+**Worktree note:** still check `git status --short` before beginning; see `AGENTS.md`
+for working rules (preserve pre-existing changes, verify audit hypotheses in code).
 **Commits added across the release push (oldest → newest):**
 - `c0bc52c` `chore: add release scaffolding (MIT license, CI matrix, Docker, community docs)`
 - `e18db11` `feat: parallel-safe core, provider config, doctor/init/models/export, full pipeline`
@@ -23,12 +30,15 @@ files from earlier pipeline/UI work. All of that is now committed.
 
 ## 1. Resume protocol (read this first if context is running out)
 
-1. Read `todo/HANDOFF.md` (this file) → `todo/MODULES.md` (what is done vs left) →
-   `todo/README.md` (plan + definition of done).
-2. Run the verification commands in §3; all must pass before new work.
-3. Open the first unchecked item in §5 and continue. Update `todo/MODULES.md` statuses and
-   append a short dated note to §6 of this file before stopping again.
-4. Do **not** re-do items marked **DONE** in `MODULES.md`.
+1. Check `git status --short`; preserve any existing edits.
+2. Read `todo/README.md` → `todo/08-roadmap.md` → `todo/01-release-blockers.md` →
+   `todo/02-architecture.md` → `todo/MODULES.md`.
+3. Start with the next open item in §5 (v0.4 gap loop), not the enterprise architecture.
+   Verify each claimed issue against current code before changing it.
+4. Run the narrow relevant test first, then the documented CI checks when feasible. Update
+   this handoff and `MODULES.md` with what actually changed and passed.
+5. Do **not** re-do items marked **DONE**; do not present aspirational benchmark targets as
+   measured results.
 
 ---
 
@@ -110,7 +120,7 @@ manifest `prompts` + `cache` sections. Quality pass adds `test_recall.py`,
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q --cov=dr --cov-report=term --cov-fail-under=80
-# expected: 294 passed, ~83% coverage in ~29s
+# expected: 306 passed, ~84% coverage in ~29s
 # (PDF/DOCX/PPTX tests skip if reportlab/python-docx are not installed; CI installs them)
 
 .\.venv\Scripts\python.exe -m ruff check src tests scripts
@@ -146,8 +156,9 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 - `data/` is git-ignored; it contains 3 existing project DBs (used by `dr doctor`).
   Never point tests at it — tests use `tmp_path`.
 - Push with `$env:GIT_TERMINAL_PROMPT=0; git push`.
-- Docker CLI is not installed on this machine; compose has never been run. A machine with
-  Docker should run `docker compose up --build` before v0.3.0 is announced.
+- Docker CLI is not installed locally. CI validates compose configuration, builds the
+  image, and probes the container health endpoint; live Compose connectivity to a host
+  model endpoint remains untested.
 - CI for `6b25f4f` was green (all 5 jobs). CI run `49554750424` for `63041ed` failed only
   on `windows-latest / py3.12` because the fixture site was uncommitted. The fixture fix
   landed in `af0cd69`; CI run `49699324776` for `d763685` (which includes it) was green
@@ -160,46 +171,51 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 
 ## 5. Next steps, in priority order
 
-### P0 — finish the publishable release
+### v0.3.1 — hardening before new architecture — DONE (2026-12-16)
 
-1. ✅ **CI green** — runs `49699324776` (`d763685`, includes `af0cd69`) and `49701759548`
-   (`3ff7460`) passed all 6 jobs including Windows and the docs site. Re-check after
-   every new commit.
-2. **Docker smoke test** — `docker compose up --build` on a machine with Docker; check
-   `http://127.0.0.1:8765` and that `dr` reaches the host model endpoint. (Docker CLI absent
-   here.)
-3. **Real sample run + GIF** — run `run.small.yaml` against a real model server, commit
-   `examples/sample-run/` (`report.md`, `coverage.md`, `graph.svg`, `run_manifest.json`),
-   record a 60s GIF, add screenshots to `docs/media/` and a hero section to README.
-   (No LM Studio/Ollama/vLLM/SearXNG endpoint in this environment.)
-4. **Curate `evals/benchmark.jsonl`** (≥10 questions) and publish metrics in
-   `docs/benchmarks.md` with hardware + exact command. Do not fabricate numbers.
-5. **PyPI trusted publisher** — configure the `release` environment, then tag `v0.3.0`.
+1. ~~Verify and fix the concrete code-audit items in `01-release-blockers.md`: India-biased
+   fallback query, stale package/install hints, CLI Store lifecycle/config path handling,
+   `nDCG` bounds, constant claim confidence/noisy contested detection, webhook SSRF and
+   version/health response, developer-specific model defaults.~~ Done in v0.3.1.
+2. ~~Add focused regression tests for each confirmed issue; update the published benchmark
+   metric only after rerunning the evaluator against existing run artifacts.~~ Done:
+   306 tests (~84% coverage); benchmark re-scored on stored artifacts (mean nDCG 0.72).
 
-### P1 — "anyone can configure it" and architecture
+### v0.4 — research quality
 
-6. ✅ Per-role provider abstraction (see `MODULES.md` M5 for what remains).
-7. ✅ Prompts as files (`MODULES.md` M6).
-8. ✅ Cross-page embedding batches + caches (`M7`).
-9. ✅ `dr serve` API-only + webhooks (`M9`/`M10`).
-10. ✅ Security suite (`M11`).
-11. ✅ Docs site (`M12`).
+3. Implement a bounded per-subquestion gap loop with explicit pass provenance and
+   `BudgetGate` stop conditions; test resume, deduplication, and zero-evidence outcomes.
+4. Improve source ranking/quality and genuine contradiction handling; add domain diversity
+   and diagnostic coverage explanations.
+5. Add configurable search adapters and polite resilient fetching; keep browser rendering
+   opt-in and within the common SSRF policy.
+6. Grow the benchmark and establish a holdout before using aggregate scores as a release
+   claim. The current 10-case 0.20 claim recall is a baseline, not a general estimate.
 
-### P2 — speed and reach
+### v0.5 — local workflow and measured performance
 
-12. Parallel embeddings; benchmark harness `scripts/bench.py` + `dr bench` baseline.
-13. Parallel P4/P5/P6 behind a `concurrent` capability (vLLM/TGI), deterministic IDs;
-    reservations already exist.
-14. Report templates (executive, due-diligence, lit review), citation styles, `dr ask`,
-    local corpus ingestion (`dr ingest`), RSS/arXiv connectors.
-15. UI: settings editor, run comparison, live SSE log, claim filters, interactive graph.
-16. Packaging: GHCR image, `CITATION.cff`, launch posts.
+7. Add phase-level performance measurements, structured progress, useful report templates,
+   local ingestion, and corpus-grounded `dr ask`.
+8. Add capability-gated model/embedding concurrency only when same-input correctness and
+   measured speedup are demonstrated.
 
-### P3 — deferred
+### v0.6 — shared service safety
 
-- Multi-user UI, Postgres, Kubernetes, fine-tuned models, mobile, cloud hosting.
-- Portfolio site copy fix: `abhishekyadav.app` still says "35 unit tests" for `dr`
-  (actual: 294 passed). Fix in the `portfolio` project.
+9. Add a durable bounded job queue/worker lifecycle, then authentication, roles, project
+   and tenant isolation, quotas, audit events, and authenticated non-loopback serving.
+10. Add tests for authorization on every API operation, queue recovery, and cross-tenant
+    reads/writes before enabling shared deployments.
+
+### v1.0 — enterprise backends
+
+11. Define and test storage/vector/blob/queue protocols against the unchanged local profile
+    before adding Postgres, pgvector/Qdrant, object storage, or horizontal workers.
+12. Document migrations, backups, retention, observability, and deployment operations;
+    make enterprise claims only after the deployment and isolation tests pass.
+
+**Immediate next action:** v0.4 item 3 (bounded per-subquestion gap loop), confirming
+each design point against current code first (see `AGENTS.md` rule 3). Do not start
+with the enterprise storage work.
 
 ---
 
@@ -268,10 +284,11 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
   `scripts/summarize_benchmark.py`. All 10 cases ran on commit `a551970`
   (Ollama/qwen3:8b, `run.bench.yaml`): source recall 0.80, P@5 0.20, MRR 0.72, nDCG 0.81,
   claim recall 0.20, quote integrity 0.80. Published in `docs/benchmarks.md`;
-  `evals/benchmark_runs.json` is the run index. Honest caveats (nDCG > 1 possible when
-  two expected domains rank adjacently because ideal DCG is computed against a single
-  relevant item; quote integrity 0.00 on runs with zero verified claims) are now
-  explained in benchmarks.md.
+  `evals/benchmark_runs.json` is the run index. The earlier nDCG explanation was inaccurate:
+  the evaluator can count multiple URLs from one expected domain as separate relevant
+  results, yielding nDCG > 1.0. `docs/benchmarks.md` now marks those values provisional
+  until the scorer is fixed and results are recalculated. Quote integrity is 0.00 by
+  definition on runs with zero verified claims.
 - PyPI: `deepresearch` name was taken, distribution renamed to `dr-research` (CLI/import
   stay `dr`). GitHub `release` environment created via API. Maintainer registered the
   pending trusted publisher on pypi.org (`Abhishek-ygr2003/Deepresearch` +
@@ -281,6 +298,65 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
   Main CI on `ac5020f` green on all 7 jobs (incl. Windows + Docker).
 - Gates at commit time: 294 passed, 82.73% coverage, ruff + mypy clean. Docs build
   `--strict` passes.
+
+### 2026-12-16 — strategic roadmap refresh
+
+- Continued the existing planning edits rather than overwriting them. Updated the
+  performance, UX, feature-backlog, and QA plans; reconciled module statuses and replaced
+  the stale pre-release handoff sequence with v0.3.1 → v1.0 execution order.
+- Tightened the architecture proposal: `queries.subquestion_id` and `runs.pass_no` already
+  exist; claim linkage and pass provenance are the actual proposed additions. Follow-up
+  search must respect the current BudgetGate "new breadth" level and must not fabricate
+  claims to meet a recall target.
+- Documented that the v0.3.0 benchmark's 0.20 claim recall is a 10-case diagnostic baseline,
+  and that nDCG > 1.0 must be corrected before using the metric as a gate.
+- Documentation-only pass. `git diff --check` and
+  `$env:NO_MKDOCS_2_WARNING=1; .\.venv\Scripts\python.exe -m mkdocs build --strict`
+  passed; no code tests were run. Next: verify each v0.3.1 finding against source and add
+  focused regression tests with each confirmed fix.
+
+### 2026-12-16 — v0.3.1 release-blocker fixes
+
+- Confirmed and fixed items 2–7 of `01-release-blockers.md`; item 1 (neutral area
+  queries) was already present in the working tree and kept.
+- Install hints now point to `dr-research`; missing uv model preflight hints use
+  `dr models`/`dr init`; CLI commands close every `Store` and honor `--to` and
+  `paths.data_dir` from `run.yaml`; nDCG is bounded to 1.0 by matching each expected
+  domain once; claim confidence follows source tier and verifier verdict and
+  contested detection ignores article-only object variants and same-source noise;
+  web uses `__version__`, exposes `endpoint` (with `lm_studio` alias), and validates
+  webhooks with the shared SSRF guard (`webhooks.allow_private` defaults false);
+  default model IDs are neutral `local-model` placeholders with a doctor warning.
+- Regenerated `docs/config.md`; focused tests, ruff, mypy, full pytest, and
+  `mkdocs build --strict` validated. Published benchmark numbers were not
+  recalculated in that pass, so they stayed provisional until the verification
+  entry below.
+
+### 2026-12-16 — v0.3.1 verification: benchmark recalculated, release prepared
+
+- Re-scored the stored bench run artifacts with the fixed evaluator (no model
+  rerun). Only nDCG changed: `who-malaria-2023` 1.50 → 1.00 and
+  `who-obesity-2024` 1.43 → 1.00; mean nDCG 0.81 → 0.72. Every other metric
+  reproduced byte-identically (verified programmatically). This is a downward
+  correction of a scoring defect, not a quality improvement.
+  `docs/benchmarks.md` (table, mean, correction note) and
+  `evals/benchmark_runs.json` (per-case metrics + `ndcg_recalculated`
+  provenance) updated; `scripts/summarize_benchmark.py` output matches.
+- Version bumped to 0.3.1 (`pyproject.toml`, `src/dr/__init__.py`); CHANGELOG
+  gained a `[0.3.1] - 2026-12-16` section (the previous `[Unreleased]` block is
+  now dated `[0.3.0] - 2026-12-16`); `AGENTS.md` added with the corrected
+  benchmark status.
+- Gates: `306 passed`, coverage 84.34% (≥80% gate), ruff clean, mypy clean
+  (47 files), `mkdocs build --strict` ok, `python -m build` ok
+  (`dr_research-0.3.1` wheel + sdist). Docker smoke test runs in the CI
+  `docker` job (no local Docker CLI on this machine).
+- Planning synced to code: `01-release-blockers.md` Part 2 items 1–7 marked
+  DONE; MODULES M3 store-closing checked off, M11 counts 294 → 306 / ~83% →
+  ~84% (README, development.md, todo/README too), M13 nDCG item removed from
+  Remaining. Portfolio card still says 294/~83% — refresh to 306/~84% in the
+  `portfolio` project.
+- Next: v0.4 bounded gap loop (HANDOFF §5 item 3). Launch posts: LinkedIn with
+  the v0.3.1 release; Show HN / r/LocalLLaMA still open.
 
 ---
 

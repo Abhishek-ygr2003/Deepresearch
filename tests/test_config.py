@@ -10,6 +10,8 @@ def test_defaults_when_no_file():
     assert cfg.budget.max_pages == 80
     assert cfg.budget.max_tokens == 1_500_000
     assert cfg.quality.max_source_tier == 3
+    assert cfg.models.planner == "local-model"
+    assert cfg.webhooks.allow_private is False
 
 
 def test_load_yaml_file(tmp_path):

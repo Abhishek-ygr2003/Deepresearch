@@ -48,10 +48,10 @@ silently ignored. Override any key from the CLI with `--set key=value`, for exam
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `models.planner` | `str` | `"groot-19b-a3b-261023"` | Model that decomposes the question. |
-| `models.extractor` | `str` | `"mistralai/ministral-3-14b-reasoning"` | Model that extracts claims from chunks. |
-| `models.writer` | `str` | `"swift-1.5-qwen3.8-27b-gsq-rco"` | Model that writes report prose. |
-| `models.verifier` | `str` | `"groot-19b-a3b-261023"` | Model that judges claims against their chunk. |
+| `models.planner` | `str` | `"local-model"` | Model that decomposes the question. Placeholder default; set via `dr init`, `dr models`, or models.* in run.yaml. |
+| `models.extractor` | `str` | `"local-model"` | Model that extracts claims from chunks. Placeholder default; configure it for your endpoint. |
+| `models.writer` | `str` | `"local-model"` | Model that writes report prose. Placeholder default; configure it for your endpoint. |
+| `models.verifier` | `str` | `"local-model"` | Model that judges claims against their chunk. Placeholder default; configure it for your endpoint. |
 | `models.embedder` | `str` | `"text-embedding-nomic-embed-text-v1.5"` | Embedding model used for retrieval and dedup. |
 | `models.reranker` | `str` | `""` | Optional CrossEncoder model for search reranking; empty disables it. |
 | `models.base_url` | `str` | `"http://127.0.0.1:1234/v1"` | OpenAI-compatible endpoint. LM Studio, Ollama, vLLM and OpenRouter work. |
@@ -89,6 +89,7 @@ silently ignored. Override any key from the CLI with `--set key=value`, for exam
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `webhooks.urls` | `list[str]` | `[]` | Best-effort POST targets for run.finished JSON events when runs are started through the web API/UI. Empty disables webhooks. |
+| `webhooks.allow_private` | `bool` | `false` | Allow webhook URLs that resolve to private or loopback addresses. Off by default to block SSRF; enable only for trusted local receivers. |
 
 ## `paths`
 

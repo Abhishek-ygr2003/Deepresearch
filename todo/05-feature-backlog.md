@@ -1,108 +1,76 @@
-# P2 — Feature Backlog
+# P2 — Product Feature Backlog
 
-MoSCoW for the road to v1.0. Each item names the module it touches.
+This is the feature inventory, not a second release schedule. Work in release order from
+`08-roadmap.md`; design details live in `02-architecture.md`, `03-performance-and-parallelism.md`,
+`04-ux-and-customization.md`, and `06-quality-and-testing.md`.
 
----
+## Must have before claiming competitive research quality
 
-## Must have (v1.0)
+- [ ] **Iterative gap filling** — link planned subquestions to evidence/claims, identify
+  unresolved parts after verification, and run bounded follow-up searches while budget
+  remains. Never loop on a subquestion already adequately covered.
+- [ ] **Source quality and diversity** — configurable source tiers and domain policy,
+  primary-source preference, content-farm suppression, and visible explanations for
+  ranking/exclusion. A domain reputation score is a heuristic, not evidence truth.
+- [ ] **Claim normalization and contradiction handling** — normalize superficial article,
+  punctuation, number/unit, and entity variants; flag genuine conflicts with source
+  attribution and avoid claiming consensus from duplicate pages.
+- [ ] **Robust retrieval and extraction** — search adapters, region/language controls,
+  bounded retries, polite per-domain fetching, and opt-in JS rendering under SSRF controls.
+- [ ] **Evaluation quality gate** — grow beyond the 10-case diagnostic benchmark, protect a
+  holdout set, human-review labels, and publish controlled results and failure analysis.
 
-### Sources and ingestion
+## Must have for a useful local research appliance
 
-- [ ] **Local corpus ingestion** — `dr ingest ./papers/` (PDF, MD, TXT, HTML) into a project;
-  same chunk/claim pipeline, `source_tier=1`. (`tools/fetch.py`, `phases/p4_digest.py`)
-- [ ] **URL list ingestion** — `dr ingest --urls urls.txt`, skipping search. (`p2_find`)
-- [ ] **RSS/Atom** — `search.feeds: []` adds recent items as candidates.
-- [ ] **Sitemap/crawl mode** — bounded crawl of one domain, same-domain only.
-- [ ] **YouTube transcripts** — fetch captions as a source (tier 4).
-- [ ] **arXiv / PubMed / GitHub** connectors behind a `SourceConnector` protocol.
+- [ ] **Local corpus ingestion** — ingest PDF, Markdown, text, and HTML files plus explicit
+  URL lists through the same evidence/quote-verification pipeline.
+- [ ] **Corpus-grounded `dr ask`** — answer from an existing run/library only, cite stored
+  claim/source IDs, and clearly state when evidence is insufficient; no implicit web fetch.
+- [ ] **Source connectors** — RSS/Atom, arXiv, PubMed, and selected public APIs behind a
+  common connector contract; report provenance and update timestamps.
+- [ ] **Useful report forms** — executive summary, technical report, literature review,
+  and due-diligence layouts; numeric/author-year/footnote styles must preserve citation
+  integrity.
+- [ ] **Run operations** — resume at a safe checkpoint, cancel in-flight calls, compare
+  runs, and back up/restore projects with integrity checks.
 
-### Reports
+## Must have for shared and enterprise use
 
-- [ ] **Templates** — technical, executive, due-diligence, literature review (already
-  `deliverable.kind` but only one writer).
-- [ ] **Citation styles** — numeric, author-year, footnotes.
-- [ ] **DOCX/PPTX/PDF** from CLI (exports exist; wire them to `dr export`).
-- [ ] **Slide deck** — one section per slide, claims as speaker notes.
-- [ ] **Executive summary** — 150-word abstract generated from supported claims only.
-- [ ] **Contradiction report** — a dedicated table of contested claims with both sides.
+- [ ] **Durable queue and workers** — bounded concurrent jobs, heartbeat/recovery,
+  idempotent submission, cancellation, and observability.
+- [ ] **Authentication and authorization** — API keys or OIDC, roles, project ACLs, tenant
+  scoping, revocation, per-tenant limits, and fail-closed remote binding.
+- [ ] **Storage protocols** — preserve SQLite/LanceDB/filesystem as the zero-setup local
+  profile; add enterprise database/vector/blob implementations only behind tested
+  interfaces and explicit migration/backup plans.
+- [ ] **Operations** — append-only audit events, metrics/traces without sensitive labels,
+  health/readiness probes, retention policy, and deployment/upgrade guidance.
+- [ ] **Security boundary** — shared SSRF/egress policy for fetch, browser fallback, and
+  webhooks; tenant isolation; secret redaction; documented data-at-rest and network
+  assumptions.
 
-### Corpus intelligence
+## Should have after core reliability
 
-- [ ] **`dr ask <run>`** — answer from the existing corpus, cite claim IDs, no new fetch.
-- [ ] **Cross-project library search** — query promoted claims across projects.
-- [ ] **Entity resolution** — merge aliases (company names, tickers) before graphing.
-- [ ] **Claim dedup across runs** — reuse verified claims instead of re-extracting.
-- [ ] **Contradiction detection across projects** — flag when a new claim opposes a library
-  claim.
+- [ ] Cross-project entity resolution and claim dedup with reviewable provenance.
+- [ ] Bounded same-domain sitemap crawl and incremental source refresh.
+- [ ] Batch research from CSV with per-question budgets and isolated outputs.
+- [ ] A narrow connector/plugin API with versioning and permission boundaries.
+- [ ] Optional graph exploration, collaboration, and integrations (for example Slack or
+  note-taking exports) after API stability.
 
-### Operations
+## Explicit non-goals
 
-- [ ] **API server** — `dr serve`: `POST /runs`, `GET /runs/{id}`, `GET /runs/{id}/report`,
-  `GET /claims`, webhooks on completion. Reuse `web.py`'s FastAPI app.
-- [ ] **Scheduled runs** — `dr schedule` writes a cron/Task Scheduler entry, or document
-  GitHub Actions. (Do not build a daemon.)
-- [ ] **Job queue in the UI** — currently one worker (`web.py:63`); support N queued runs.
-- [ ] **Resume from phase** — `dr resume <id> --from p4`.
-- [ ] **Cancel mid-call** — propagate a stop flag into the HTTP client.
+- Hosted SaaS that receives user research data or model credentials by default.
+- Automated login, form submission, CAPTCHA solving, paywall bypass, or other access-control
+  circumvention.
+- Presenting `dr` as a replacement for expert review in legal, medical, or other high-stakes
+  decisions.
+- Adding Postgres, Redis, Kubernetes, or a browser runtime as requirements for local mode.
 
-### Quality
+## Product invariants to protect
 
-- [ ] **Prompt-injection defense** — mark source text as data, strip instruction-like spans,
-  and test with a corpus of injected pages.
-- [ ] **Quote verification hardening** — normalize Unicode, whitespace, hyphenation before
-  the substring check.
-- [ ] **Calibration report** — verifier confidence vs human labels (reuse IRM's approach).
-- [ ] **Cost estimate** — show projected tokens/cost before a run starts.
-
----
-
-## Should have (v1.x)
-
-- [ ] **Multi-language** — language detection, translated quotes with original alongside,
-  multilingual embeddings (`bge-m3`).
-- [ ] **Incremental project updates** — `--update` already backfills; add "only new since
-  date" and source-level TTLs.
-- [ ] **Watch mode** — re-run when a folder or feed changes.
-- [ ] **Plugin system** — entry points for `on_phase_start`, `on_source`, `on_claim`,
-  `on_report`; a documented example plugin.
-- [ ] **Custom scoring** — pluggable relevance/credibility functions.
-- [ ] **Batch mode** — a CSV of questions → a folder of reports.
-- [ ] **Audio summary** — TTS of the executive summary (optional extra).
-- [ ] **Browser extension** — "send this page to dr" (feeds `dr ingest`).
-- [ ] **Obsidian/Notion export** — markdown with backlinks to sources.
-
----
-
-## Could have
-
-- [ ] **Multi-user UI** with accounts and per-project ACLs.
-- [ ] **Postgres backend** for teams.
-- [ ] **S3/blob storage** for raw pages.
-- [ ] **Kubernetes/Helm chart**.
-- [ ] **Fine-tuned extractor/verifier** shipped as an optional adapter.
-- [ ] **Decision-model verifier** (Kev-style) as an alternate P5 backend.
-- [ ] **Mobile read-only view** of reports.
-- [ ] **Slack/Telegram bot** — ask a question, get a report link.
-
----
-
-## Won't have (explicitly out of scope)
-
-- Cloud-hosted SaaS with your API keys.
-- Autonomous web actions (forms, logins) — this is a research tool, not an agent.
-- Legal/medical advice disclaimers beyond "not professional advice".
-- Scraping behind paywalls or bypassing bot walls.
-
----
-
-## Differentiators worth protecting
-
-1. **Budget gate before dispatch** — rare and genuinely useful.
-2. **Quote-backed claims with verifier verdicts** — most tools cite, few verify.
-3. **Rejected-claims appendix** — shows what the evidence did *not* support.
-4. **Full local ledger** — every call auditable.
-5. **Coverage report** — why sources were dropped.
-6. **Deterministic report assembly** — code builds structure, the model only writes prose.
-
-Keep these in the README's first screen; they are the reason to choose `dr` over a wrapper
-around a search API.
+1. Budget reservations are checked before model dispatch.
+2. Citations resolve to stored source material; quotes are verified against stored chunks.
+3. Unsupported/rejected claims remain visible as rejected, not silently rewritten as facts.
+4. Coverage explains why relevant pages/claims were missed or dropped.
+5. Local mode remains usable without a server-side dependency stack.

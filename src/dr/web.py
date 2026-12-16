@@ -57,12 +57,20 @@ def _safe_report(paths: ProjectPaths, run_id: str, name: str) -> str:
     return target.read_text(encoding="utf-8")
 
 
-def notify_webhooks(urls: list[str], payload: dict[str, Any]) -> list[tuple[str, bool, str]]:
+def notify_webhooks(urls: list[str], payload: dict[str, Any], *,
+                    allow_private: bool = False) -> list[tuple[str, bool, str]]:
     """POST a JSON event to each configured URL. Best-effort; never raises."""
     import httpx
 
+    from .clean.extract import validate_public_url
+
     results: list[tuple[str, bool, str]] = []
     for url in urls:
+        try:
+            validate_public_url(url, allow_private=allow_private)
+        except ValueError as exc:
+            results.append((url, False, f"blocked: {exc}"))
+            continue
         try:
             response = httpx.post(url, json=payload, timeout=5.0)
             ok = response.status_code < 400
@@ -88,7 +96,7 @@ def create_app(data_dir: str | Path | None = None,
         yield
         executor.shutdown(wait=False, cancel_futures=True)
 
-    app = FastAPI(title="DeepResearch", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="DeepResearch", version=__version__, lifespan=lifespan)
     app.state.data_dir = root
 
     @app.middleware("http")
@@ -134,7 +142,10 @@ def create_app(data_dir: str | Path | None = None,
                         "question": (store.run(run_id) or {}).get("question"),
                         "report_available": (paths.out / run_id / "report.md").is_file(),
                     }
-                    for url, ok, detail in notify_webhooks(cfg.webhooks.urls, payload):
+                    for url, ok, detail in notify_webhooks(
+                        cfg.webhooks.urls, payload,
+                        allow_private=cfg.webhooks.allow_private,
+                    ):
                         store.add_event(
                             run_id,
                             "webhook_delivered" if ok else "webhook_failed",
@@ -177,10 +188,12 @@ def create_app(data_dir: str | Path | None = None,
                 "api": "ready",
                 "backend": cfg.models.backend,
                 "base_url": cfg.models.base_url,
-                "lm_studio": model_info,
+                "endpoint": model_info,
+                "lm_studio": model_info,  # deprecated alias; remove after v0.5
             }
         except LLMError as exc:
-            return {"ok": True, "api": "ready", "lm_studio": {"ok": False, "error": str(exc)}}
+            error = {"ok": False, "error": str(exc)}
+            return {"ok": True, "api": "ready", "endpoint": error, "lm_studio": error}
         finally:
             llm.close()
 
@@ -611,7 +624,9 @@ def create_app(data_dir: str | Path | None = None,
         if not cfg.webhooks.urls:
             return {"delivered": 0, "results": []}
         payload = {"event": "webhook.test", "message": "DeepResearch webhook test"}
-        results = notify_webhooks(cfg.webhooks.urls, payload)
+        results = notify_webhooks(
+            cfg.webhooks.urls, payload, allow_private=cfg.webhooks.allow_private
+        )
         return {
             "delivered": sum(1 for _, ok, _ in results if ok),
             "results": [

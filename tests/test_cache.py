@@ -205,6 +205,9 @@ def test_cache_config_can_be_disabled_via_no_cache_flag(monkeypatch, tmp_path):
         def new_run(self, project, question, config):
             return "r-test"
 
+        def close(self):
+            pass
+
     monkeypatch.setattr(cli, "load_config", fake_load_config)
     monkeypatch.setattr(cli, "execute", lambda cfg, paths, run_id, store: {"status": "done"})
     monkeypatch.setattr(cli, "_finish", lambda summary: None)

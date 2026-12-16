@@ -74,7 +74,8 @@ def check_endpoint(cfg: Config, timeout: float = 5.0) -> list[Check]:
     if missing:
         checks.append(Check(
             "model roles", WARN, "missing: " + ", ".join(missing),
-            "Load these models or update the role mapping in run.yaml. `dr models` lists IDs.",
+            "Load these models or update the role mapping in run.yaml. `dr models` lists "
+            "endpoint IDs; `dr init` writes a matching config.",
         ))
     else:
         checks.append(Check("model roles", OK, "all five roles are present"))
@@ -103,6 +104,26 @@ def check_search(cfg: Config, timeout: float = 3.0) -> Check:
                  "Start SearXNG or set search.backend: ddg.")
 
 
+def check_model_config(cfg: Config) -> Check:
+    roles = {
+        "planner": cfg.models.planner,
+        "extractor": cfg.models.extractor,
+        "writer": cfg.models.writer,
+        "verifier": cfg.models.verifier,
+        "embedder": cfg.models.embedder,
+    }
+    unconfigured = [role for role, model in roles.items()
+                    if not model or model == "local-model"]
+    if unconfigured:
+        return Check(
+            "model config", WARN,
+            "using placeholder model IDs for: " + ", ".join(unconfigured),
+            "Run `dr init -c run.yaml` or `dr models` to list endpoint IDs, then set "
+            "models.planner/extractor/writer/verifier/embedder in run.yaml.",
+        )
+    return Check("model config", OK, "all model roles are configured")
+
+
 def check_optional_deps(cfg: Config) -> list[Check]:
     checks: list[Check] = []
 
@@ -117,21 +138,21 @@ def check_optional_deps(cfg: Config) -> list[Check]:
         Check("vector store", OK, "lancedb available")
         if can_import("lancedb")
         else Check("vector store", FAIL, "lancedb is not installed",
-                   'pip install "deepresearch" (lancedb is a core dependency).')
+                   'pip install "dr-research" (lancedb is a core dependency).')
     )
     exports_ok = all(can_import(name) for name in ("reportlab", "docx", "pptx"))
     checks.append(
         Check("exports", OK, "PDF, DOCX, and PPTX available")
         if exports_ok
         else Check("exports", WARN, "PDF/DOCX/PPTX export is unavailable",
-                   'pip install "deepresearch[exports]"')
+                   'pip install "dr-research[exports]"')
     )
     if cfg.models.reranker:
         checks.append(
             Check("reranker", OK, f"sentence-transformers available for {cfg.models.reranker}")
             if can_import("sentence_transformers")
             else Check("reranker", WARN, "models.reranker is set but sentence-transformers is missing",
-                       'pip install "deepresearch[rerank]" or clear models.reranker.')
+                       'pip install "dr-research[rerank]" or clear models.reranker.')
         )
     if cfg.models.api_key_env and not os.environ.get(cfg.models.api_key_env):
         checks.append(Check(
@@ -162,7 +183,7 @@ def check_projects(data_dir: str | Path) -> list[Check]:
 
 
 def run_checks(cfg: Config, data_dir: str | Path, *, probe: bool = True) -> list[Check]:
-    checks = [check_python(), check_data_dir(data_dir)]
+    checks = [check_python(), check_data_dir(data_dir), check_model_config(cfg)]
     if probe:
         checks.extend(check_endpoint(cfg))
         checks.append(check_search(cfg))

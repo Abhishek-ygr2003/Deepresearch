@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from dr.phases.p1_plan import run
+from dr.phases.p1_plan import _area_queries, run
 
 
 class FakeStore:
@@ -66,3 +66,10 @@ Investigate these areas:
     assert store.plan[-1]["question"].startswith("2030 forecast:")
     assert "Target exactly 8" in planner.prompt
     assert all(len(item["queries"]) >= 1 for item in store.plan)
+
+
+def test_area_queries_stays_neutral_without_india_bias():
+    queries = _area_queries("European grid storage")
+    assert queries
+    assert all("india" not in query.lower() for query in queries)
+    assert any("European grid storage" in query for query in queries)

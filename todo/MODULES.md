@@ -3,26 +3,26 @@
 Status key: **DONE** = implemented and covered by tests · **PARTIAL** = useful subset shipped,
 rest listed · **TODO** = not started.
 
-Last updated: 2026-12-16 (after commits `5cb6eee`, `afb9a02`, `63041ed` and the golden-E2E fixture fix).
+Last updated: 2026-12-16 (planning refresh after the v0.3.0 benchmark and roadmap review).
 
 ## At a glance
 
 | # | Module | Status | Achieved | Remaining (next) |
 |---|---|---|---|---|
 | M1 | Release hygiene & community files | **DONE** | LICENSE (MIT), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, issue/PR templates, `.gitignore` | - |
-| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix (Linux 3.11-3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gates; CI green for `3ff7460` (6/6 jobs); wheel built and installed in a clean venv (web assets + `py.typed` present); release workflow, Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`, pyproject metadata/extras/URLs, `docs` extra | Docker CLI was not installed on this machine, so `docker compose up` is untested; configure PyPI trusted publisher; optional coverage badge |
+| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix (Linux 3.11-3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gates; CI green for `3ff7460` (6/6 jobs); wheel built and installed in a clean venv (web assets + `py.typed` present); release workflow; Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`; `dr-research==0.3.0` published | Docker CLI was not installed locally; CI validates compose/build/health, but live Compose connectivity to a host model endpoint remains untested; optional coverage badge |
 | M3 | Storage & SQLite safety | **DONE** (core) | Per-thread connections, `busy_timeout=5000`, WAL, close-all, `budget_reservations`, `PRAGMA user_version` schema v2, idempotent legacy migrations, `Store.schema_version` / `migrations_applied`, `migrate_database`, `dr migrate`, SQLite chat/embedding caches | Close Store on every CLI path (audit); optional stale-reservation sweep on startup |
 | M4 | Budget gate | **PARTIAL** | Atomic token reservation before dispatch; reservation released on success/failure; `tokens_reserved` in status/UI snapshot; StubStore fallback | Per-phase caps, `max_cost_usd`, stale-reservation cleanup, budget burn-down UI |
 | M5 | Provider / LLM layer | **DONE** (core) | `src/dr/providers/` (`ChatBackend` protocol, `Capabilities`, `OpenAIBackend`, presets openai/lmstudio/ollama/vllm/openrouter, `register_backend`, `resolve_spec`); flat or mapping-shaped role config with per-role `backend`/`base_url`/`api_key_env`/`json_schema` overrides; bearer auth, schema-400 fallback, error scrubbing, LM Studio probe, `/models` discovery owned by backend; LLM facade keeps retries, budget, ledger, truncation/length handling; `dr init` presets incl. ollama defaults + openrouter | Use `models.context_window` in doctor/planner truncation checks; expose reasoning/vision capability flags to phases; per-model endpoint when two roles share one model ID (currently one endpoint per model ID, documented) |
-| M6 | Config & customization | **PARTIAL** | Prompts as packaged Markdown files (`src/dr/prompts/<role>/<task>.md`) loaded by `src/dr/prompting.py`; `prompts.dir` overrides; `dr prompts` list/show/export; prompt source+hash in manifest; `cache.enabled`; `webhooks.urls` validated; `models.json_schema`; flat+mapping model config with persisted-config migration; field descriptions; generated `docs/config.md` + drift test; `dr init` presets quick/balanced/deep | Preset files (`presets/*.yaml`, `dr research --preset`); fetch/search/report/plugin/UI config surface; Settings editor; `dr prompts diff` |
-| M7 | Search, fetch, ingest | **PARTIAL** | Parallel search preserving deterministic order/rank (`p2_find.py`); domain deny list; existing concurrent fetch + dedup; P4 embeddings batched across page boundaries (`EMBED_TOKEN_BUDGET = 6000`, `_batch_entries`) with partial-hit embedding cache | Fetch tuning (per-domain limits, robots, retries/Retry-After, cache TTL); local corpus/URL/RSS ingestion; `dr ask`; source connectors; parallel embedding requests |
-| M8 | Pipeline & report | **PARTIAL** | P0-P6 machine, resume/backfill, verifier, synthesis, report/coverage/graph/manifest, rejected appendix, exports (optional extra, exercised in CI); prompts declare untrusted source material; prompt-injection fixture test; manifest records `prompts` and `cache` sections; parallel search + fetch | Report templates + citation styles; executive summary; contradiction table; `dr resume --from pN`; cancel mid-HTTP-call |
+| M6 | Config & customization | **PARTIAL** | Prompts as packaged Markdown files (`src/dr/prompts/<role>/<task>.md`) loaded by `src/dr/prompting.py`; `prompts.dir` overrides; `dr prompts` list/show/export; prompt source+hash in manifest; `cache.enabled`; validated webhooks; strict model config; generated `docs/config.md` + drift test; `dr init` quick/balanced/deep profiles | Research-loop and source-quality controls; reusable validated preset files; search/fetch/report configuration; settings editor; prompt diff/version workflow |
+| M7 | Search, fetch, ingest | **PARTIAL** | Parallel search with deterministic query-order assembly (`p2_find.py`); domain deny list; concurrent fetch + dedup; P4 cross-page embedding batches (`EMBED_TOKEN_BUDGET = 6000`) and partial-hit cache | Iterative query reformulation; source quality/SEO suppression; configurable search backends; polite retries/per-domain limits; opt-in JS fallback; local corpus/URL/RSS ingestion and `dr ask` |
+| M8 | Pipeline & report | **PARTIAL** | P0-P6 machine, resume/backfill, verifier, synthesis, report/coverage/graph/manifest, rejected appendix, exports; untrusted-source prompts; prompt-injection fixture test; stable quote/citation checks | Bounded per-subquestion research loop; claim provenance/normalization; contradiction-aware synthesis; report templates/styles; checkpoint resume and in-flight cancellation |
 | M9 | CLI & developer UX | **PARTIAL** | `dr init`, `dr doctor` (offline/online/JSON), `dr models`, `dr export`, `dr migrate` (config check + DB upgrade, human/`--json`), `dr prompts`, `dr serve` (`--api-only`, webhooks), `--no-cache` on `dr research`; `dr status` prints cache stats; updated help text | Rich progress + `--json` NDJSON events + `--log-file`; `dr status --watch`; `dr bench`, `dr diff`, `dr clean`, `dr backup`/`restore`; `dr research --preset` + interactive `dr init` wizard |
-| M10 | Web UI | **PARTIAL** | Loopback FastAPI app with run start/stop/resume/delete, claims, graph, report, exports, events, `/api/webhooks/test`, `api_only=True` app factory for `dr serve` | Settings editor; run comparison; live SSE log; claim explorer filters; graph node click; auth token option for non-loopback; queue >1 run |
-| M11 | Tests & quality | **PARTIAL** | **294 passed** (~29s, ~83% line+branch coverage); fake in-process OpenAI-compatible model server with scripted replies/routes/fault injection + deterministic embeddings; golden E2E fixture run; security suite (SSRF, path traversal, SQL injection, prompt-injection fixture, secret redaction); new tests: `test_providers.py`, `test_prompts.py`, `test_cache.py`, `test_migrations.py`, `test_serve.py`, `test_p4_digest.py`, `test_model_server.py`, `test_security.py`, `test_e2e.py`, `test_recall.py`, `test_search.py`, `test_fetch_tool.py`, `test_vstore.py`, expanded `test_rerank.py`/`test_doctor.py`; full ruff + mypy clean and gating; bandit/pip-audit clean | Hypothesis property tests; optional ≥85% target; coverage badge |
-| M12 | Docs & distribution | **PARTIAL** | README updated (truthful counts, Ollama/OpenRouter/Docker quickstarts, limitations, new commands/config/cache/serve); CHANGELOG; generated `docs/config.md`; MkDocs Material site (`mkdocs.yml`, `docs/{index,getting-started,backends,prompts,architecture,api,security,evaluation,troubleshooting,development}.md`), `mkdocs build --strict` passes, docs build job in CI | `examples/sample-run/`, demo GIF/screenshots, PyPI + GHCR publish, `CITATION.cff`, launch posts, portfolio copy fix ("35 unit tests") |
-| M13 | Evaluation & benchmark | **PARTIAL** | Deterministic evaluator (`dr evaluate`), template JSONL, saved `evaluation.json`; manifest prompt/cache identity supports reproducible comparisons | Curated 10-50 question benchmark with human labels; published metrics/hardware; regression gate in CI |
-| M14 | Parallelism | **PARTIAL** | Parallel search (safe, deterministic); concurrent fetches; thread-safe store + reservations; P4 embeddings batched across pages + cached | Benchmark harness (`dr bench`); parallel embedding requests; parallel claims/verify/synthesis only behind a `concurrent` backend capability + semaphores |
+| M10 | Web UI & service | **PARTIAL** | Loopback FastAPI app with run start/stop/resume/delete, claims, graph, report, exports, events, webhook test, API-only mode | Durable queue/worker recovery; auth/RBAC and tenant isolation; live event stream; run comparison/claim filters; safe remote-binding policy |
+| M11 | Tests & quality | **PARTIAL** | 306 tests and ~84% coverage at v0.3.1 (294/~82.7% at v0.3.0); fake OpenAI-compatible model server; golden E2E; existing SSRF, path traversal, SQL injection, prompt-injection, and secret-redaction tests; Ruff/mypy/Bandit/pip-audit gates | Scripted gap-loop/budget-stop/resume tests; source-quality/contradiction fixtures; multi-tenant negative tests; reviewed holdout benchmark |
+| M12 | Docs & distribution | **PARTIAL** | README, CHANGELOG, sample run, demo GIF/screenshots, MkDocs site/config reference, published `dr-research==0.3.0` and documented benchmark | Shared-service/enterprise deployment guides; GHCR/CITATION metadata; keep product claims tied to measured quality |
+| M13 | Evaluation & benchmark | **PARTIAL** | Deterministic `dr evaluate`; reviewed 10-case benchmark with published hardware, command, and results; manifest prompt/cache identity | Fix nDCG > 1.0; expand reviewed cases and reserve holdout; add source diversity, claim precision/coverage, contradiction and cost/latency measures |
+| M14 | Performance & parallelism | **PARTIAL** | Parallel search with deterministic assembly; concurrent fetches; thread-safe store and token reservations; cross-page cached embedding batches | Reproducible phase benchmark; provider-specific rate limits; capability-gated embedding/LLM concurrency; durable multi-run workers |
 | M15 | Handoff & tracking | **DONE** | `todo/README.md` plan, this tracker, `todo/HANDOFF.md`, `todo/01..09` detailed plans | Keep statuses updated at each session end |
 
 ## Module details
@@ -108,7 +108,8 @@ changes are versioned and migratable.
   idempotent second run, CLI human/JSON/error paths).
 
 **Remaining**
-- [ ] Audit CLI commands to always close stores (some paths return early).
+- [x] Audit CLI commands to always close stores (some paths return early). Done in v0.3.1:
+  every CLI `Store(...)` is wrapped in `contextlib.closing`.
 - [ ] Optional stale-reservation sweep on startup (older than the wall-clock cap).
 
 ---
@@ -221,11 +222,11 @@ per-role endpoints.
   embed failure handling).
 
 **Remaining**
-- [ ] Fetch tuning: per-domain concurrency, Retry-After, robots option, cache TTL.
-- [ ] Local corpus ingestion (`dr ingest`), URL lists, RSS, sitemap crawl, YouTube captions.
-- [ ] Search backend rate-limit ceilings per provider (SearXNG 8 / DDG 3).
-- [ ] `dr ask <run>` RAG over an existing corpus.
-- [ ] Parallel embedding requests.
+- [ ] Research loop that creates targeted follow-up queries only for unresolved subquestions.
+- [ ] Configurable source authority, content-farm penalty, language/region, and search adapters.
+- [ ] Fetch politeness/retries and optional JS rendering, all under the same SSRF policy.
+- [ ] Local corpus and URL ingestion, then RSS/academic connectors and corpus-grounded `dr ask`.
+- [ ] Parallel embedding requests only when backend capability and measured benefit justify it.
 
 ---
 
@@ -243,9 +244,9 @@ flag on `dr research`; pipeline passes the project `Store` into `LLM` for cachin
 installs `[exports]` and exercises PDF/DOCX/PPTX export paths.
 
 **Remaining**
-- [ ] Report templates (technical/executive/due-diligence/lit review) + citation styles.
-- [ ] `dr resume <id> --from p4|p5|p6`.
-- [ ] Cancellation propagation into in-flight HTTP calls.
+- [ ] Bounded iterative gap-filling with pass/subquestion provenance and budget-aware stop.
+- [ ] Claim normalization and evidence-diversity-aware contradiction handling.
+- [ ] Report templates/citation styles, safe checkpoint resume, and cancellation propagation.
 
 ---
 
@@ -286,16 +287,17 @@ backend (`ollama`, `lmstudio`, `vllm`, `openai`, `openrouter`) from `/api/health
 instead of hard-coding LM Studio, and the shell revalidates (`Cache-Control: no-cache`,
 versioned asset URLs) so UI edits are not hidden by stale browser caches.
 
-**Remaining:** settings editor writing validated YAML; run comparison; live SSE log;
-claim explorer filters; interactive graph; benchmark dashboard; optional auth token for
-non-loopback binding (keep loopback default); queue > 1 run in UI worker.
+**Remaining:** settings editor writing validated YAML; run comparison; live event stream;
+claim filters; queue/worker recovery; authenticated non-loopback deployment with
+tenant-scoped authorization. Keep loopback-only/no-auth as the local default.
 
 ---
 
 ### M11 - Tests & quality — PARTIAL
 
 **Achieved**
-- **294 passed** (~29s) at ~83% line+branch coverage; CI installs the export extras so
+- **306 passed** (~29s) at ~84% line+branch coverage (v0.3.1; was 294/~83% at v0.3.0);
+  CI installs the export extras so
   PDF/DOCX/PPTX paths are exercised (they skip only in a minimal local venv).
 - Fake in-process model server (`tests/fixtures/model_server.py`): scripted replies per
   model, routes, requests capture, deterministic embeddings, fault injection;
@@ -317,8 +319,10 @@ non-loopback binding (keep loopback default); queue > 1 run in UI worker.
 - `mkdocs build --strict` passes; `docs` extra added to pyproject.
 
 **Remaining**
-- [ ] Hypothesis property tests for `clean/`, `budget.py`, `config.py`.
-- [ ] Optional ≥ 85% coverage target and a published coverage badge.
+- [ ] Loop, pass-limit, budget-stop, resume, and deterministic replay tests.
+- [ ] Property tests for URL normalization, chunks, budgets, config, and quote matching.
+- [ ] Fix evaluator metric bounds and add source-quality, contradiction, holdout, and
+      tenant-isolation regressions. Coverage is a floor, not the quality objective.
 
 ---
 
@@ -327,7 +331,7 @@ non-loopback binding (keep loopback default); queue > 1 run in UI worker.
 **Achieved**
 - README updated: positioning, badges, pipeline, quickstarts (LM Studio, Ollama,
   OpenRouter, Docker), commands, config highlights (models mappings, prompts, cache,
-  webhooks), API-only serve, tests (294 passed, ~83% coverage), layout, docs build
+  webhooks), API-only serve, tests (306 passed, ~84% coverage), layout, docs build
   instructions, limitations, license.
 - `docs/config.md` generated; CHANGELOG, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT.
 - MkDocs Material site: `mkdocs.yml` (Material theme, nav, admonitions/tables/highlighting)
@@ -352,31 +356,32 @@ non-loopback binding (keep loopback default); queue > 1 run in UI worker.
 - [ ] Publish the GHCR container image (not started).
 - [x] Curated `evals/benchmark.jsonl` (10 maintainer-reviewed cases) and published
       `docs/benchmarks.md`. Real runs on Ollama/Qwen3-8B (commit `a551970`, 2026-12-16):
-      source recall 0.80, P@5 0.20, MRR 0.72, nDCG 0.81, claim recall 0.20, quote
-      integrity 0.80, 10.4 verified claims/run. Two cases verified zero claims
-      (quote integrity 0.00 by definition — those runs had no quotes to check).
-- [ ] Launch posts (Show HN, r/LocalLLaMA, LinkedIn) and README badges.
+      source recall 0.80, P@5 0.20, MRR 0.72, nDCG 0.72 (recalculated in v0.3.1 after the
+      evaluator fix; originally published 0.81 with two impossible rows > 1.0), claim
+      recall 0.20, quote integrity 0.80, 10.4 verified claims/run. Two cases verified
+      zero claims (quote integrity 0.00 by definition — those runs had no quotes to check).
+- [ ] Launch posts (Show HN, r/LocalLLaMA, LinkedIn) and README badges. LinkedIn post
+  prepared with the v0.3.1 release (2026-12-16); Show HN / r/LocalLLaMA still open.
 - [x] Portfolio site copy updated in the `portfolio` project (commit `fae0c3b`): the dr
-  card now reads "294 automated tests · ~83% coverage · budget-gated runs · SQLite
+  card reads "294 automated tests · ~83% coverage · budget-gated runs · SQLite
   ledger" with a portability highlight; pushed to `main`, Vercel-deployed, and verified
-  live on abhishekyadav.app.
+  live on abhishekyadav.app. Note: v0.3.1 raised the suite to 306 tests / ~84% — refresh
+  the portfolio card copy to match (separate project).
 
 ---
 
 ### M13 - Evaluation — PARTIAL (pre-existing)
 
-**Achieved:** `src/dr/evaluate.py`, `evals/benchmark.template.jsonl`, `dr evaluate`,
-deterministic metrics (recall, precision@k, MRR, nDCG, claim P/R/F1, quote integrity);
-manifest prompt hashes/cache counters documented for reproducible comparisons. Curated
-`evals/benchmark.jsonl` (10 cases, maintainer-reviewed against authoritative publications)
-and **published results** in `docs/benchmarks.md` from real Ollama/Qwen3-8B runs
-(commit `a551970`): source recall 0.80, claim recall 0.20, quote integrity 0.80.
-Claim *precision* is computed but deliberately not published (labels cover 1–2 claims per
-case, so it mostly measures extraction volume) — rationale documented in benchmarks.md.
-Helper scripts: `scripts/run_benchmark.py`, `scripts/summarize_benchmark.py`.
+**Achieved:** `dr evaluate`, deterministic retrieval/claim/citation metrics, and a published
+10-case human-reviewed benchmark from Ollama/Qwen3-8B. Baseline: source recall 0.80, claim
+recall 0.20, quote integrity 0.80. `scripts/run_benchmark.py` and
+`scripts/summarize_benchmark.py` reproduce the model-backed run. nDCG normalization fixed
+in v0.3.1 (each expected domain counted once, capped at 1.0) and the published table
+recalculated on the stored artifacts: mean nDCG 0.81 → 0.72, all other metrics unchanged.
 
-**Remaining:** CI regression gate against the benchmark (needs a model endpoint in CI);
-expand beyond 10 cases if download/maintenance appetite grows.
+**Remaining:** expand labels to 30+ cases with a held-out set; publish source quality,
+claim precision/coverage and contradiction measures; avoid requiring live APIs in
+pull-request CI.
 
 ---
 
@@ -385,12 +390,12 @@ expand beyond 10 cases if download/maintenance appetite grows.
 | Stage | Status |
 |---|---|
 | P2 search | ✔ parallel via `concurrency.searches`, deterministic assembly |
-| P3 fetch | ✔ existing `ThreadPoolExecutor(concurrency.fetches)` |
-| P4 embed | ✔ cross-page batches (6000-token budget) + SQLite cache; parallel requests still TODO |
-| P4 claims | ✗ only after concurrent backend + reservations (reservations ✔) |
-| P5 verify | ✗ same |
-| P6 synth | ✗ same; allocate IDs before fan-out |
-| Benchmark | ✔ `scripts/run_benchmark.py` + published baseline in `docs/benchmarks.md` (source recall 0.80, claim recall 0.20, quote integrity 0.80) |
+| P3 fetch | ✔ bounded concurrent fetches; per-domain politeness/retry tuning remains |
+| P4 embed | ✔ cross-page batches (6,000-token budget) + cache; concurrent requests remain optional |
+| P4 claims | Serial; concurrency requires capability gating and deterministic IDs |
+| P5 verify | Serial; concurrency requires reservations, deterministic persistence, and tests |
+| P6 synth | Serial; independent sections may fan out only after stable claim selection |
+| Perf baseline | No dedicated phase-latency baseline yet; research-quality benchmark is published |
 
 ---
 

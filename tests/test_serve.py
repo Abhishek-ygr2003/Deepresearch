@@ -33,8 +33,12 @@ def test_api_only_mode_serves_json_without_mounting_ui(tmp_path):
         }
         assert client.get("/assets/app.js").status_code == 404
         assert "Research workspace" not in client.get("/").text
-        assert client.get("/api/health").status_code == 200
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert "endpoint" in health.json()
+        assert health.json()["lm_studio"] == health.json()["endpoint"]
         schema = client.get("/openapi.json").json()
+        assert schema["info"]["version"] == __version__
         assert "/api/runs" in schema["paths"]
         assert "/api/runs/{run_id}" in schema["paths"]
         assert "/api/runs/{run_id}/report" in schema["paths"]
@@ -65,8 +69,8 @@ def test_api_run_finishes_and_delivers_webhook_event(tmp_path, monkeypatch):
         store.set_run(run_id, status="done", phase="done")
         return {"status": "done"}
 
-    def fake_notify(urls, payload):
-        delivered.append((list(urls), payload))
+    def fake_notify(urls, payload, *, allow_private=False):
+        delivered.append((list(urls), payload, allow_private))
         return [(url, True, "http 200") for url in urls]
 
     monkeypatch.setattr("dr.web.execute", fake_execute)
@@ -89,7 +93,7 @@ def test_api_run_finishes_and_delivers_webhook_event(tmp_path, monkeypatch):
             time.sleep(0.02)
         assert status["status"] == "done"
         assert delivered
-        urls, payload = delivered[0]
+        urls, payload, _ = delivered[0]
         assert urls == ["https://hooks.example.invalid/run"]
         assert payload["event"] == "run.finished"
         assert payload["run_id"] == run_id
@@ -126,13 +130,35 @@ def test_notify_webhooks_handles_success_and_failure(monkeypatch):
 
     monkeypatch.setattr(httpx, "post", fake_post)
     payload = {"event": "webhook.test"}
-    results = notify_webhooks(["http://ok.test/hook", "http://fail.test/hook"], payload)
+    results = notify_webhooks(
+        ["http://ok.test/hook", "http://fail.test/hook"], payload, allow_private=True
+    )
     assert results[0] == ("http://ok.test/hook", True, "http 204")
     assert results[1][0] == "http://fail.test/hook"
     assert results[1][1] is False
     assert "ConnectError" in results[1][2]
     assert calls[0][1] == payload
     assert calls[0][2] == 5.0
+
+
+@pytest.mark.parametrize("url", [
+    "http://169.254.169.254/latest/meta-data/",
+    "http://127.0.0.1:8765/hook",
+    "http://localhost/hook",
+])
+def test_notify_webhooks_blocks_private_targets_before_any_network_call(url, monkeypatch):
+    calls = []
+
+    def fail_post(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("httpx.post must not be called for a blocked webhook")
+
+    monkeypatch.setattr(httpx, "post", fail_post)
+    results = notify_webhooks([url], {"event": "webhook.test"})
+    assert results[0][0] == url
+    assert results[0][1] is False
+    assert results[0][2].startswith("blocked:")
+    assert calls == []
 
 
 @pytest.mark.parametrize("url", [

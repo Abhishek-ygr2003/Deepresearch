@@ -38,7 +38,7 @@ table.](media/demo.gif)
 - [Security](security.md) - threat model and hardening.
 - [Troubleshooting](troubleshooting.md) - common setup failures and FAQ.
 
-## Current status (0.3.0)
+## Current status (0.3.1)
 
 This is a working beta release candidate. Known gaps are documented honestly:
 

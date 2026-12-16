@@ -21,7 +21,7 @@ mkdocs build --strict               # docs site check (install mkdocs-material)
 ```
 
 CI installs `".[test,dev,exports]"`, then gates on full ruff, `mypy src/dr`, and
-`pytest --cov-fail-under=80` (current coverage is ~83%).
+`pytest --cov-fail-under=80` (current coverage is ~84%).
 
 The suite is model-free and network-free. It uses a scripted in-process fake
 model server (`tests/fixtures/model_server.py`) with deterministic embeddings and

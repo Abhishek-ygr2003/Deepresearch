@@ -84,7 +84,10 @@ Test delivery without starting a run:
 Invoke-RestMethod -Method Post http://127.0.0.1:8765/api/webhooks/test
 ```
 
-Webhook URLs must be absolute HTTP(S) URLs and must not embed credentials.
+Webhook URLs must be absolute HTTP(S) URLs and must not embed credentials. Webhook
+delivery reuses the fetch SSRF validator: URLs that resolve to private, loopback,
+link-local, or local-only hosts are rejected before any connection is made. Set
+`webhooks.allow_private: true` only when a trusted local receiver needs it.
 
 > Keep `--host` on loopback. The API has no authentication; if you bind to a
 > non-loopback interface, put it behind your own authenticated proxy.

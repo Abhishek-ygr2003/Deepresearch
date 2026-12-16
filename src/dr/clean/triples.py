@@ -19,11 +19,17 @@ def normalize_text(value: str) -> str:
     return _SPACE.sub(" ", value).strip().lower()
 
 
+def strip_articles(value: str) -> str:
+    """Normalize text and drop leading articles (`a`, `an`, `the`)."""
+    normalized = normalize_text(value)
+    words = normalized.split()
+    while words and words[0] in _STOP_SUBJECT:
+        words.pop(0)
+    return " ".join(words) or normalized
+
+
 def normalize_triple(subject: str, predicate: str, obj: str) -> tuple[str, str, str]:
-    s = normalize_text(subject)
-    words = [w for w in s.split() if w not in _STOP_SUBJECT]
-    s = " ".join(words) or s
-    return s, normalize_text(predicate), normalize_text(obj)
+    return strip_articles(subject), normalize_text(predicate), strip_articles(obj)
 
 
 def key_of(subject: str, predicate: str, obj: str) -> str:

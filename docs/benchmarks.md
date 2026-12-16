@@ -75,7 +75,7 @@ below were produced with caching enabled but unique questions, so no chat respon
 | OS | Windows 11 Pro (10.0.26300) |
 | Runtime | Ollama, Qwen3 8B (Q4_K_M) for all four roles, nomic-embed-text for embeddings |
 | Search | DuckDuckGo HTML fallback (no SearXNG instance on this machine) |
-| dr | 0.3.0, commit recorded in `benchmark_runs.json` |
+| dr | 0.3.0 runs at commit `a551970`; nDCG recalculated with the fixed evaluator in 0.3.1 |
 
 ## Results
 
@@ -86,14 +86,14 @@ below were produced with caching enabled but unique questions, so no chat respon
 | `irena-solar-2024` | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 15 |
 | `bnef-battery-prices-2024` | 1.00 | 0.00 | 0.17 | 0.22 | 0.00 | 1.00 | 5 |
 | `wmo-warmest-year-2024` | 1.00 | 0.20 | 1.00 | 1.00 | 0.00 | 1.00 | 3 |
-| `who-malaria-2023` | 1.00 | 0.50 | 1.00 | 1.50 | 0.00 | 0.00 | 0 |
+| `who-malaria-2023` | 1.00 | 0.50 | 1.00 | 1.00 | 0.00 | 0.00 | 0 |
 | `semi-billings-2024` | 0.00 | 0.00 | 0.00 | 0.00 | 0.50 | 1.00 | 13 |
 | `stanford-us-ai-investment-2024` | 1.00 | 0.25 | 1.00 | 1.00 | 0.50 | 1.00 | 22 |
-| `who-obesity-2024` | 1.00 | 0.40 | 1.00 | 1.43 | 0.50 | 1.00 | 15 |
+| `who-obesity-2024` | 1.00 | 0.40 | 1.00 | 1.00 | 0.50 | 1.00 | 15 |
 | `iea-ev-sales-2025` | 1.00 | 0.25 | 1.00 | 1.00 | 0.00 | 0.00 | 0 |
-| **Mean** | **0.80** | **0.20** | **0.72** | **0.81** | **0.20** | **0.80** | **10.4** |
+| **Mean** | **0.80** | **0.20** | **0.72** | **0.72** | **0.20** | **0.80** | **10.4** |
 
-All ten cases finished at commit `a551970` on 2026-12-16 on the machine above; `evals/benchmark_runs.json` records each run's `run_id`, commit, and per-case metrics.
+All ten cases finished at commit `a551970` on 2026-12-16 on the machine above; `evals/benchmark_runs.json` records each run's `run_id`, commit, and per-case metrics. The nDCG column was recalculated on the same stored run artifacts with the fixed evaluator in v0.3.1 (see the correction note below); every other metric is unchanged.
 
 ## How to read this
 
@@ -108,9 +108,14 @@ All ten cases finished at commit `a551970` on 2026-12-16 on the machine above; `
 - A run with zero verified claims scores quote integrity 0.00 by definition (there are no
   quotes to check) — see `who-malaria-2023` and `iea-ev-sales-2025` above. This is a
   verification-coverage failure reported honestly, not a quoting failure.
-- nDCG can exceed 1.0 when more than one expected domain is retrieved: the ideal DCG is
-  computed against a single relevant item, so a second relevant hit at rank 2 pushes the
-  ratio above 1. Treat values > 1 as "all expected domains ranked at the top".
+- **Correction (2026-12-16):** the originally published nDCG values for `who-malaria-2023`
+  (1.50) and `who-obesity-2024` (1.43) were impossible — the old evaluator counted multiple
+  URLs from one expected domain as separate relevant results while computing ideal DCG from
+  the number of expected domains. The evaluator now counts each expected domain once (best
+  rank) and caps nDCG at 1.0. Re-scoring the stored run artifacts with the fixed evaluator
+  changed *only* those two values (both → 1.00; mean nDCG 0.81 → 0.72); all other metrics
+  reproduced byte-identically. This is a correction of a scoring defect, not an improvement
+  in retrieval.
 
 ## Known limitations
 

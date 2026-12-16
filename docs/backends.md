@@ -52,9 +52,9 @@ models:
     model: qwen3:14b
     backend: ollama
     base_url: http://127.0.0.1:11434/v1
-  extractor: { model: ministral-3-14b-reasoning, backend: openai }
-  writer: swift-1.5-qwen3.8-27b-gsq-rco
-  verifier: groot-19b-a3b-261023
+  extractor: { model: extractor-model, backend: openai }
+  writer: writer-model
+  verifier: verifier-model
   embedder: text-embedding-nomic-embed-text-v1.5
 ```
 

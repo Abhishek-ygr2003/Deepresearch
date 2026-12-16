@@ -63,6 +63,34 @@ def _run_config(run: dict[str, Any]) -> Config:
     return Config.model_validate(data)
 
 
+def _missing_models(cfg: Config) -> list[str]:
+    """Configured role IDs missing from the endpoint, or [] when it is unreachable."""
+    from .llm import LLM, LLMError
+
+    llm = LLM(cfg.models)
+    try:
+        available = set(llm.models())
+    except LLMError:
+        return []
+    finally:
+        llm.close()
+    roles = {
+        "planner": cfg.models.planner,
+        "extractor": cfg.models.extractor,
+        "writer": cfg.models.writer,
+        "verifier": cfg.models.verifier,
+        "embedder": cfg.models.embedder,
+    }
+    missing = []
+    for role, model in roles.items():
+        override = cfg.models.role_overrides.get(role)
+        if override is not None and override.base_url:
+            continue
+        if not model or model not in available:
+            missing.append(f"{role}={model or '(not configured)'}")
+    return missing
+
+
 def _print_status(run: dict[str, Any], store: Store) -> None:
     cfg = _run_config(run)
     started = datetime.fromisoformat(run["created_at"])
@@ -115,15 +143,25 @@ def cmd_research(args: argparse.Namespace) -> int:
         print("error: no question — pass --question or set run.question in the config", file=sys.stderr)
         return 2
 
+    if args.config and Path(args.config).exists():
+        missing = _missing_models(cfg)
+        if missing:
+            print(f"error: configured model(s) not available at {cfg.models.base_url}: "
+                  + ", ".join(missing), file=sys.stderr)
+            print("fix: run `dr models -c " + str(args.config) + "` to list endpoint IDs, "
+                  "then update models.* or run `dr init`.", file=sys.stderr)
+            return 2
+
     paths = project_paths(cfg.paths.data_dir, cfg.run.project)
-    store = Store(paths.db)
-    if cfg.run.update:
-        previous = store.latest_run(slugify(cfg.run.project))
-        if previous:
-            print(f"update mode: building on project corpus ({previous['run_id']} was the last run)")
-    run_id = store.new_run(cfg.run.project, cfg.run.question, cfg.model_dump())
-    print(f"run {run_id}  project={slugify(cfg.run.project)}")
-    summary = execute(cfg, paths, run_id, store)
+    with closing(Store(paths.db)) as store:
+        if cfg.run.update:
+            previous = store.latest_run(slugify(cfg.run.project))
+            if previous:
+                print(f"update mode: building on project corpus "
+                      f"({previous['run_id']} was the last run)")
+        run_id = store.new_run(cfg.run.project, cfg.run.question, cfg.model_dump())
+        print(f"run {run_id}  project={slugify(cfg.run.project)}")
+        summary = execute(cfg, paths, run_id, store)
     _finish(summary)
     return 0 if summary["status"] in ("done", "stopped", "budget_stopped") else 1
 
@@ -134,17 +172,16 @@ def cmd_resume(args: argparse.Namespace) -> int:
     if not paths:
         print(f"error: run {args.run_id} not found under {data_dir}", file=sys.stderr)
         return 2
-    store = Store(paths.db)
-    run = store.run(args.run_id)
-    if run is None:
-        print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
-        store.close()
-        return 2
-    cfg = _run_config(run)
-    for item in args.overrides:
-        apply_override(cfg, item)
-    print(f"resuming {args.run_id} at {run['phase']}")
-    summary = execute(cfg, paths, args.run_id, store)
+    with closing(Store(paths.db)) as store:
+        run = store.run(args.run_id)
+        if run is None:
+            print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
+            return 2
+        cfg = _run_config(run)
+        for item in args.overrides:
+            apply_override(cfg, item)
+        print(f"resuming {args.run_id} at {run['phase']}")
+        summary = execute(cfg, paths, args.run_id, store)
     _finish(summary)
     return 0 if summary["status"] in ("done", "stopped", "budget_stopped") else 1
 
@@ -155,13 +192,12 @@ def cmd_status(args: argparse.Namespace) -> int:
         if not paths:
             print(f"error: run {args.run_id} not found", file=sys.stderr)
             return 2
-        store = Store(paths.db)
-        run = store.run(args.run_id)
-        if run is None:
-            print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
-            store.close()
-            return 2
-        _print_status(run, store)
+        with closing(Store(paths.db)) as store:
+            run = store.run(args.run_id)
+            if run is None:
+                print(f"error: run {args.run_id} not found in {paths.db}", file=sys.stderr)
+                return 2
+            _print_status(run, store)
         return 0
     projects = list_projects(args.data_dir)
     if not projects:
@@ -170,11 +206,11 @@ def cmd_status(args: argparse.Namespace) -> int:
     for paths in projects:
         if not paths.db.exists():
             continue
-        store = Store(paths.db)
-        run = store.latest_run(paths.name)
-        if run:
-            _print_status(run, store)
-            print()
+        with closing(Store(paths.db)) as store:
+            run = store.latest_run(paths.name)
+            if run:
+                _print_status(run, store)
+                print()
     return 0
 
 
@@ -183,12 +219,12 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     if not paths:
         print(f"error: run {args.run_id} not found", file=sys.stderr)
         return 2
-    store = Store(paths.db)
     what = "ledger"
     for name in ("pages", "chunks", "claims", "ledger"):
         if getattr(args, name):
             what = name
-    rows = store.inspect_rows(args.run_id, what)
+    with closing(Store(paths.db)) as store:
+        rows = store.inspect_rows(args.run_id, what)
     _print_rows(rows)
     print(f"\n{len(rows)} {what} rows", file=sys.stderr)
     return 0
@@ -199,8 +235,9 @@ def cmd_stop(args: argparse.Namespace) -> int:
     if not paths:
         print(f"error: run {args.run_id} not found", file=sys.stderr)
         return 2
-    store = Store(paths.db)
-    if store.request_stop(args.run_id):
+    with closing(Store(paths.db)) as store:
+        requested = store.request_stop(args.run_id)
+    if requested:
         print(f"stop requested for {args.run_id} — honoured at the next phase boundary")
         return 0
     print(f"error: {args.run_id} not found in {paths.name}", file=sys.stderr)
@@ -239,28 +276,31 @@ def cmd_promote(args: argparse.Namespace) -> int:
         print("error: no matching claims found", file=sys.stderr)
         return 2
 
-    library = library_paths(args.data_dir)
-    store = Store(library.db)
+    target = (library_paths(args.data_dir) if args.to == "library"
+              else project_paths(args.data_dir, args.to))
     promoted = 0
-    for project, claim in found:
-        exists = store.conn.execute(
-            "SELECT id FROM claims WHERE project = ? AND evidence_id IS ? AND subject IS ? AND object IS ?",
-            (project, claim.get("evidence_id"), claim.get("subject"), claim.get("object")),
-        ).fetchone()
-        if exists:
-            continue
-        store.conn.execute(
-            "INSERT INTO claims (project, run_id, subject, predicate, object, quote, kind, confidence,"
-            " source_page, source_chunk, evidence_id, status, contested, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (project, claim.get("run_id"), claim.get("subject"), claim.get("predicate"),
-             claim.get("object"), claim.get("quote"), claim.get("kind"), claim.get("confidence"),
-             claim.get("source_page"), claim.get("source_chunk"), claim.get("evidence_id"),
-             claim.get("status"), claim.get("contested"), claim.get("created_at")),
-        )
-        promoted += 1
-    store.conn.commit()
-    print(f"promoted {promoted} claim(s) into {library.db} "
+    with closing(Store(target.db)) as store:
+        for project, claim in found:
+            exists = store.conn.execute(
+                "SELECT id FROM claims WHERE project = ? AND evidence_id IS ?"
+                " AND subject IS ? AND object IS ?",
+                (project, claim.get("evidence_id"), claim.get("subject"), claim.get("object")),
+            ).fetchone()
+            if exists:
+                continue
+            store.conn.execute(
+                "INSERT INTO claims (project, run_id, subject, predicate, object, quote, kind,"
+                " confidence, source_page, source_chunk, evidence_id, status, contested,"
+                " created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (project, claim.get("run_id"), claim.get("subject"), claim.get("predicate"),
+                 claim.get("object"), claim.get("quote"), claim.get("kind"),
+                 claim.get("confidence"), claim.get("source_page"), claim.get("source_chunk"),
+                 claim.get("evidence_id"), claim.get("status"), claim.get("contested"),
+                 claim.get("created_at")),
+            )
+            promoted += 1
+        store.conn.commit()
+    print(f"promoted {promoted} claim(s) into {target.db} "
           f"(provenance kept: source page, quote, evidence id)")
     return 0
 
@@ -275,12 +315,12 @@ def cmd_projects(args: argparse.Namespace) -> int:
         if not paths.db.exists():
             print(f"{paths.name:24} {'0':>5} {'0':>6} {'0':>7}  -")
             continue
-        store = Store(paths.db)
-        runs = store.conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
-        pages = store.conn.execute(
-            "SELECT COUNT(*) FROM pages WHERE status = 'fetched'").fetchone()[0]
-        chunks = store.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
-        last = store.latest_run(paths.name)
+        with closing(Store(paths.db)) as store:
+            runs = store.conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+            pages = store.conn.execute(
+                "SELECT COUNT(*) FROM pages WHERE status = 'fetched'").fetchone()[0]
+            chunks = store.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+            last = store.latest_run(paths.name)
         print(f"{paths.name:24} {runs:>5} {pages:>6} {chunks:>7}  "
               f"{(last or {}).get('created_at', '-')}")
     return 0
@@ -328,7 +368,8 @@ def cmd_ui(args: argparse.Namespace) -> int:
     try:
         import uvicorn
     except ImportError:
-        print("error: uvicorn is not installed; run pip install uvicorn", file=sys.stderr)
+        print('error: uvicorn is missing; reinstall dr-research with '
+              'pip install "dr-research"', file=sys.stderr)
         return 2
     from .web import create_app
 
@@ -440,7 +481,7 @@ def cmd_export(args: argparse.Namespace) -> int:
             data, media = export_report(markdown, file_format)
         except ImportError as exc:
             print(f"error: {exc}", file=sys.stderr)
-            print('fix: pip install "deepresearch[exports]"', file=sys.stderr)
+            print('fix: pip install "dr-research[exports]"', file=sys.stderr)
             return 2
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -543,7 +584,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
     try:
         import uvicorn
     except ImportError:
-        print("error: uvicorn is not installed; run pip install uvicorn", file=sys.stderr)
+        print('error: uvicorn is missing; reinstall dr-research with '
+              'pip install "dr-research"', file=sys.stderr)
         return 2
     from .web import create_app
 
@@ -696,8 +738,12 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "cmd", None):
         print(HELP)
         return 0
-    if args.cmd not in ("research", "doctor", "init", "models"):
-        args.data_dir = args.data_dir or "data"
+    if args.cmd not in ("research", "doctor", "init", "models") and not args.data_dir:
+        config_path = getattr(args, "config", None) or "run.yaml"
+        try:
+            args.data_dir = load_config(config_path).paths.data_dir
+        except Exception:
+            args.data_dir = "data"
     try:
         return int(args.func(args))
     except KeyboardInterrupt:

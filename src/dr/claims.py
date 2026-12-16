@@ -11,7 +11,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from .clean.chunk import est_tokens
-from .clean.triples import key_of, normalize_text
+from .clean.triples import key_of, normalize_triple
 from .llm import LLMError
 from .prompting import load_prompt, resolve_prompt
 from .vstore import VStoreError
@@ -54,7 +54,21 @@ CLAIM_SCHEMA: dict[str, Any] = {
 
 SYSTEM = load_prompt("extractor", "claims")
 
+TIER_CONFIDENCE = {1: 0.85, 2: 0.75, 3: 0.60, 4: 0.45}
+VERDICT_DELTA = {"supported": 0.10, "partial": -0.10,
+                  "unsupported": -0.25, "contradicted": -0.35}
+
 _WS = re.compile(r"\s+")
+
+
+def claim_confidence(tier: int | None, verdict: str | None = None) -> float:
+    """Initial confidence from source tier, adjusted by the verifier verdict."""
+    try:
+        base = TIER_CONFIDENCE.get(int(tier or 3), 0.60)
+    except (TypeError, ValueError):
+        base = 0.60
+    delta = VERDICT_DELTA.get(verdict or "", 0.0)
+    return round(min(0.99, max(0.05, base + delta)), 2)
 
 
 def _norm(text: str) -> str:
@@ -328,7 +342,7 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
                     " confidence, source_page, source_chunk, evidence_id, status, contested, created_at)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (project, ctx.run_id, subject, predicate, obj, quote,
-                     "fact", 0.6, page["id"], chunk["id"],
+                     "fact", claim_confidence(page.get("tier")), page["id"], chunk["id"],
                      f"EV-{evidence:05d}", "reported", 0, store.now()),
                 )
                 evidence += 1
@@ -386,16 +400,23 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
 def mark_contested(store, project: str) -> int:
     """Same (subject, predicate) with different objects: both sides are kept and flagged."""
     rows = store.conn.execute(
-        "SELECT id, subject, predicate, object FROM claims WHERE project = ?", (project,)
+        "SELECT id, subject, predicate, object, source_page FROM claims WHERE project = ?",
+        (project,),
     ).fetchall()
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in rows:
-        key = (normalize_text(row["subject"]), normalize_text(row["predicate"]))
-        groups.setdefault(key, []).append(dict(row))
+        subject, predicate, _ = normalize_triple(
+            row["subject"], row["predicate"], row["object"]
+        )
+        groups.setdefault((subject, predicate), []).append(dict(row))
     flagged = 0
     for claims in groups.values():
-        objects = {normalize_text(c["object"]) for c in claims}
-        if len(objects) > 1:
+        objects = {
+            normalize_triple(c["subject"], c["predicate"], c["object"])[2]
+            for c in claims
+        }
+        sources = {c["source_page"] for c in claims if c["source_page"] is not None}
+        if len(objects) > 1 and len(sources) > 1:
             for claim in claims:
                 store.conn.execute("UPDATE claims SET contested = 1 WHERE id = ?", (claim["id"],))
                 flagged += 1

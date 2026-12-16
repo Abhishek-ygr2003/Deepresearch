@@ -134,17 +134,32 @@ class RoleEndpoint(StrictModel):
 
 class ModelsCfg(StrictModel):
     planner: str = Field(
-        "groot-19b-a3b-261023", description="Model that decomposes the question."
+        "local-model",
+        description=(
+            "Model that decomposes the question. Placeholder default; set via `dr init`, "
+            "`dr models`, or models.* in run.yaml."
+        ),
     )
     extractor: str = Field(
-        "mistralai/ministral-3-14b-reasoning",
-        description="Model that extracts claims from chunks.",
+        "local-model",
+        description=(
+            "Model that extracts claims from chunks. Placeholder default; configure it "
+            "for your endpoint."
+        ),
     )
     writer: str = Field(
-        "swift-1.5-qwen3.8-27b-gsq-rco", description="Model that writes report prose."
+        "local-model",
+        description=(
+            "Model that writes report prose. Placeholder default; configure it for your "
+            "endpoint."
+        ),
     )
     verifier: str = Field(
-        "groot-19b-a3b-261023", description="Model that judges claims against their chunk."
+        "local-model",
+        description=(
+            "Model that judges claims against their chunk. Placeholder default; configure "
+            "it for your endpoint."
+        ),
     )
     embedder: str = Field(
         "text-embedding-nomic-embed-text-v1.5",
@@ -286,6 +301,13 @@ class WebhooksCfg(StrictModel):
         description=(
             "Best-effort POST targets for run.finished JSON events when runs are started "
             "through the web API/UI. Empty disables webhooks."
+        ),
+    )
+    allow_private: bool = Field(
+        False,
+        description=(
+            "Allow webhook URLs that resolve to private or loopback addresses. Off by "
+            "default to block SSRF; enable only for trusted local receivers."
         ),
     )
 

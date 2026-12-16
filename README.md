@@ -198,7 +198,7 @@ pip install -e ".[test]"
 python -m pytest -q
 ```
 
-The suite is model-free and network-free: 294 passed, with ~83% line+branch coverage.
+The suite is model-free and network-free: 306 passed, with ~84% line+branch coverage.
 
 It runs a scripted in-process fake model server with deterministic embeddings and fault
 injection, a golden end-to-end run over a local fixture site, an

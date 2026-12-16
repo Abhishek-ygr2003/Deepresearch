@@ -105,10 +105,16 @@ def evaluate_run(store: Any, run: dict[str, Any], case: dict[str, Any], *, k: in
         if source and source not in seen_sources:
             ranked_sources.append(source)
             seen_sources.add(source)
-    relevant_ranks = [
-        index for index, source in enumerate(ranked_sources, 1)
-        if any(source == gold or source.endswith("." + gold) for gold in expected_sources)
-    ]
+    relevant_ranks: list[int] = []
+    matched_expected: set[str] = set()
+    for index, source in enumerate(ranked_sources, 1):
+        for gold in sorted(expected_sources):
+            if gold in matched_expected:
+                continue
+            if source == gold or source.endswith("." + gold):
+                relevant_ranks.append(index)
+                matched_expected.add(gold)
+                break
     retrieved = set(ranked_sources)
     source_hits = sum(
         any(source == gold or source.endswith("." + gold) for source in retrieved)
@@ -156,7 +162,7 @@ def evaluate_run(store: Any, run: dict[str, Any], case: dict[str, Any], *, k: in
             "source_recall": source_hits / len(expected_sources) if expected_sources else None,
             f"precision_at_{k}": top_hits / min(k, len(ranked_sources)) if ranked_sources else 0.0,
             "mrr": 1 / relevant_ranks[0] if relevant_ranks else 0.0,
-            "ndcg": dcg / ideal if ideal else 0.0,
+            "ndcg": min(1.0, dcg / ideal) if ideal else 0.0,
         },
         "claims": {
             "expected_claims": len(expected_claims),

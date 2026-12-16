@@ -1,120 +1,86 @@
-# P1 — Performance and Parallelism
+# P1/P2 — Performance, Throughput, and Scale
 
-**Rule:** parallelize I/O, not inference you can't actually run concurrently. LM Studio
-serializes requests; threads around it add latency, not throughput. Measure before/after.
-
----
+This plan improves latency without trading away deterministic evidence, budget limits, or
+polite fetching. The current benchmark is a research-quality benchmark, not a performance
+baseline; do not claim a speedup until runs are measured on the same machine and config.
+See `02-architecture.md` for service boundaries and `08-roadmap.md` for release sequence.
 
 ## Current state
 
-| Stage | File | Concurrency today |
+| Stage | Current implementation | Remaining |
 |---|---|---|
-| P2 find | `phases/p2_find.py` | serial over subquestions → queries |
-| P3 fetch | `phases/p3_fetch.py` | `ThreadPoolExecutor(max_workers=concurrency.fetches)` (default 3) |
-| P4 embed | `phases/p4_digest.py` | serial per page, batches of 1,500 tokens |
-| P4 claims | `claims.py` | serial per page/chunk batch |
-| P5 verify | `verify.py` | serial batches (≤16 claims / 4 chunks) |
-| P6 synth | `report/synth.py` | serial sections |
-| Rerank | `rerank.py` | one `predict()` per query, CPU |
+| P2 search | Queries run concurrently using `concurrency.searches`; results are consumed in query order, keeping candidate insertion deterministic. | Measure latency; backend-specific limits, retry policy, and provider selection. |
+| P3 fetch | Concurrent fetches use `concurrency.fetches`; extraction has size limits and SSRF checks. | Per-domain politeness, `Retry-After`, and optional JS fallback (opt-in). |
+| P4 embeddings | Cross-page batching uses a 6,000-token request budget; embedding cache supports partial hits. | Concurrent embedding requests only for backends that declare support. |
+| P4 claims / P5 verify / P6 synth | Serial today; model calls go through `LLM.chat()` and atomic budget reservations. | Capability-gated concurrency with deterministic IDs and result ordering. |
+| Web runs | `dr serve` currently allows one active run. | Persistent queue and bounded workers; see v0.6 architecture work. |
 
----
+## 1. Establish a reproducible performance baseline (M)
 
-## 1. Parallel search (do first — safe and effective)
+- [ ] Add a local benchmark harness for a fixed fixture corpus and scripted model endpoint.
+- [ ] Report per-phase wall time (p50/p95 where repeated), request counts, tokens, cache
+  hits, and peak concurrent fetch/model requests as JSON plus a readable table.
+- [ ] Keep latency results separate from `docs/benchmarks.md`, which evaluates retrieval,
+  claims, and citations.
+- [ ] Record hardware, Python version, config, model/backend, cache state, and commit with
+  every published result.
 
-- [ ] Fan out queries with 4–8 workers (async) or a pool.
-- [ ] Cap per backend: SearXNG 8, DuckDuckGo 3 (rate limits).
-- [ ] Make candidate-cap accounting atomic (currently order-dependent, `p2_find.py:24`).
-- [ ] Add per-domain result limits and a global dedupe pass after collection.
-- [ ] Log per-query latency and failures; retry once on timeout.
+**Acceptance:** repeated runs with the same fixture/config produce the same evidence and
+report; performance changes include before/after results from the same environment.
 
-**Expected:** 2–4× on the find stage. **Acceptance:** same candidate set as serial for a
-fixed query list (order-insensitive comparison).
+## 2. Search and fetch throughput without nondeterminism (M)
 
----
+- [ ] Preserve the current parallel search and ordered result assembly; add provider-specific
+  concurrency/rate limits and bounded retry with backoff for transient 429/5xx/timeouts.
+- [ ] Add per-domain fetch limits and honor `Retry-After`; keep total pages, bytes, and wall
+  time bounded by config.
+- [ ] Make search/fetch failures visible in the coverage report and run events; do not turn
+  failed sources into success-shaped empty results.
+- [ ] Keep JS/browser fetching optional, isolated, and behind the same SSRF/redirect policy
+  as ordinary fetches. Never bypass a CAPTCHA, login, paywall, or bot-wall.
 
-## 2. Fetch tuning
+**Acceptance:** fixed candidate input yields deterministic page/rank order; fixture tests
+prove rate limits and retry bounds; SSRF tests cover redirects and browser requests.
 
-- [ ] Raise default `concurrency.fetches` to 6; document the polite ceiling.
-- [ ] Add `fetch.per_domain` (default 2) and a small delay between same-domain requests.
-- [ ] Separate connect/read timeouts; stream with a byte cap (already present — expose it).
-- [ ] Retry 429/503 with jitter; respect `Retry-After`.
-- [ ] Optional `fetch.robots: true` to honor robots.txt for public deployments.
+## 3. Embedding batching and concurrency (S)
 
-**Expected:** 1.5–2× on P3. **Acceptance:** no increase in 403/429 rate on a 50-page run.
+- [x] Batch embeddings across pages and reuse cached vectors.
+- [ ] Add `concurrency.embeds` only after capability discovery and backend-specific limits
+  are reliable; default to serial for local single-slot inference servers.
+- [ ] Preserve text-to-vector association when batches complete out of order.
 
----
+**Acceptance:** same input yields identical stored vectors and chunk associations; fake
+backend tests prove the configured concurrency ceiling and partial-cache behavior.
 
-## 3. Embeddings: fewer, bigger calls
+## 4. Capability-gated LLM parallelism (L)
 
-**Problem:** `EMBED_TOKEN_BUDGET = 1500` (`p4_digest.py:19`) is far below nomic/bge limits,
-and batching is per page.
+- [ ] Add per-role semaphores for claim extraction, verification, and independent report
+  sections; default to one request for local/unknown backends.
+- [ ] Keep every call on `LLM.chat()` so token reservation, ledgering, retries, and error
+  scrubbing remain centralized.
+- [ ] Allocate stable claim/evidence identifiers before fan-out and persist results in a
+  stable order, independent of completion order.
+- [ ] Propagate stop requests and deadlines to in-flight HTTP calls; do not start work when
+  the remaining budget cannot safely cover it.
 
-- [ ] Raise to ~6,000 tokens (config `concurrency.embed_tokens`), verify against your model.
-- [ ] Batch across pages: collect chunks from N pages, then embed.
-- [ ] Add `concurrency.embeds` (default 1 for LM Studio, 4 for vLLM).
-- [ ] Cache embeddings by text hash.
+**Acceptance:** scripted concurrent and serial runs produce the same ordered evidence,
+citations, and report; concurrent budget tests never exceed configured caps.
 
-**Expected:** 2–3× fewer requests. **Acceptance:** identical vectors (±1e-6) for the same
-text; 30% fewer calls on a fixed corpus.
+## 5. Multi-run service throughput (L)
 
----
+- [ ] Replace the in-memory single-worker executor with the durable job queue described in
+  `02-architecture.md`; add bounded worker count, heartbeats, cancellation, and recovery.
+- [ ] Isolate per-run resources and ensure one worker cannot observe another tenant's
+  configuration, pages, claims, or artifacts.
+- [ ] Expose queue depth, active workers, phase duration, and failure counts without
+  recording prompts, secrets, or source text as metrics labels.
 
-## 4. Parallel LLM stages (only with a concurrent backend)
+**Acceptance:** integration tests submit concurrent jobs, restart workers mid-run, and prove
+no duplicate execution, budget overspend, or cross-tenant access.
 
-Gate behind a capability check: `backend.capabilities().concurrent`.
+## Priority
 
-- [ ] P4 claims: parallel over pages, 2–4 workers.
-- [ ] P5 verify: parallel over batches, 2–4 workers.
-- [ ] P6 synth: parallel over sections, 2–3 workers (each section only sees its claims).
-- [ ] Add `concurrency.llm` and `concurrency.per_role` config.
-- [ ] Enforce ordering only where required: claim IDs, evidence numbering, and report
-  section order must stay deterministic — allocate IDs before fan-out, not during.
-- [ ] Budget reservations must land before this (see `02-architecture.md` §3).
-
-**Expected:** 2–4× on P4/P5/P6 with vLLM/TGI or multiple model instances. **Acceptance:**
-byte-identical report for a fixed seed and a serial run.
-
----
-
-## 5. Reranker
-
-- [ ] Batch all candidates per query (already one call — keep it).
-- [ ] Add `models.reranker_device` (`cpu|cuda|mps`) and `reranker_batch`.
-- [ ] Lazy-load once per process (already), and free it when disabled.
-- [ ] Skip reranking when results < 3 (already).
-
-**Acceptance:** no model reload between queries; 2× faster on GPU.
-
----
-
-## 6. PDF and HTML extraction
-
-- [ ] PDF parsing is CPU/GIL-bound; use a `ProcessPoolExecutor` for > 10 PDFs.
-- [ ] Cap pages parsed (`fetch.pdf_max_pages`) and expose it.
-- [ ] Skip extraction for content types you don't handle, before download.
-
-**Expected:** 1.5× on PDF-heavy runs.
-
----
-
-## 7. Measurement harness
-
-- [ ] `scripts/bench.py`: fixed 10-page corpus served from `localhost`, fake model with
-  fixed latency, report per-phase p50/p95 and tokens.
-- [ ] `dr bench --profile quick|full` prints a table and writes JSON.
-- [ ] Track in CI on `main` (non-blocking) and publish in the README.
-- [ ] Record baseline numbers now, before any change.
-
-**Acceptance:** every performance PR includes before/after numbers from the same machine.
-
----
-
-## Priority order
-
-1. SQLite safety + budget reservations (correctness prerequisites)
-2. Parallel search
-3. Bigger/cross-page embedding batches
-4. Prompt + embedding + fetch caches
-5. Fetch tuning
-6. Parallel LLM stages (only after a concurrent backend is available)
-7. Reranker/PDF tuning
+1. Establish an apples-to-apples performance baseline.
+2. Improve source acquisition reliability and report failures clearly.
+3. Keep local-model inference serial by default; add bounded concurrency only when measured.
+4. Build queue/worker scale after tenant isolation and authorization requirements are clear.

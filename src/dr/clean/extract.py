@@ -172,7 +172,8 @@ def extract_pdf(data: bytes) -> tuple[str, dict]:
     return text, meta
 
 
-def _validate_public_url(url: str) -> None:
+def validate_public_url(url: str, *, allow_private: bool = False) -> None:
+    """Reject non-HTTP(S), credentialed, local, or non-public targets."""
     try:
         parts = urlsplit(url)
         hostname = parts.hostname
@@ -184,6 +185,8 @@ def _validate_public_url(url: str) -> None:
         raise ValueError("only absolute HTTP(S) URLs are allowed")
     if parts.username is not None or parts.password is not None:
         raise ValueError("URLs containing credentials are not allowed")
+    if allow_private:
+        return
 
     host = hostname.rstrip(".").lower()
     if host == "localhost" or host.endswith((".localhost", ".local", ".localdomain")):
@@ -237,7 +240,7 @@ def _fetch_once(client: httpx.Client, url: str, headers: dict[str, str],
         current_url = url
         for redirect_count in range(_MAX_REDIRECTS + 1):
             try:
-                _validate_public_url(current_url)
+                validate_public_url(current_url)
             except ValueError as exc:
                 return Fetched(url=url, final_url=current_url, reason=f"unsafe-url:{exc}")
 

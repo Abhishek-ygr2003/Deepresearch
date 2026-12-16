@@ -11,7 +11,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from .claims import quote_in_chunk
+from .claims import claim_confidence, quote_in_chunk
 from .clean.chunk import est_tokens
 from .llm import LLMError
 from .prompting import load_prompt, resolve_prompt
@@ -113,18 +113,22 @@ def _batches(rows: list[dict[str, Any]], chunk_texts: dict[int, str], usable: in
 
 def _pending(store, project: str) -> list[dict[str, Any]]:
     rows = store.conn.execute(
-        "SELECT id, subject, predicate, object, quote, source_chunk FROM claims"
-        " WHERE project = ? AND (status IS NULL OR status = 'reported')"
-        " ORDER BY source_chunk, id",
+        "SELECT c.id, c.subject, c.predicate, c.object, c.quote, c.source_chunk,"
+        " COALESCE(p.tier, 3) AS tier FROM claims c"
+        " LEFT JOIN pages p ON p.id = c.source_page"
+        " WHERE c.project = ? AND (c.status IS NULL OR c.status = 'reported')"
+        " ORDER BY c.source_chunk, c.id",
         (project,),
     ).fetchall()
     return [dict(r) for r in rows]
 
 
-def _apply(store, claim_id: int, status: str, reason: str, ts: str) -> None:
+def _apply(store, claim_id: int, status: str, reason: str, ts: str,
+           confidence: float) -> None:
     store.conn.execute(
-        "UPDATE claims SET status = ?, verify_note = ?, verified_at = ? WHERE id = ?",
-        (status, reason, ts, claim_id),
+        "UPDATE claims SET status = ?, verify_note = ?, verified_at = ?, confidence = ?"
+        " WHERE id = ?",
+        (status, reason, ts, confidence, claim_id),
     )
 
 
@@ -231,11 +235,13 @@ def verify_for_project(ctx: Ctx, *, max_claims: int | None = None) -> dict[str, 
             if not quote_ok:
                 stats["quote_missing"] += 1
                 _apply(store, claim["id"], "unsupported",
-                       "quote not found in the stored chunk", store.now())
+                       "quote not found in the stored chunk", store.now(),
+                       claim_confidence(claim.get("tier"), "unsupported"))
                 continue
 
             reason = _clamp(str(item.get("reason", ""))) or "no reason given"
-            _apply(store, claim["id"], STATUS_OF[verdict], reason, store.now())
+            _apply(store, claim["id"], STATUS_OF[verdict], reason, store.now(),
+                   claim_confidence(claim.get("tier"), verdict))
 
             stats[verdict] += 1
 

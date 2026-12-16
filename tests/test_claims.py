@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
-from dr.claims import extract_for_project
+from dr.claims import claim_confidence, extract_for_project, mark_contested
+from dr.clean.triples import normalize_triple
 from dr.config import load_config
 from dr.pipeline import _missing_claims
 from dr.store import Store
@@ -273,3 +274,77 @@ def test_oversized_sources_extract_relevant_chunks_and_report_skips(tmp_path):
         assert all(states[chunk_id] == "complete" for chunk_id in chunk_ids[:-1])
     finally:
         store.close()
+
+
+def test_article_only_object_variants_are_not_contested(tmp_path):
+    store = Store(tmp_path / "test.sqlite")
+    try:
+        run_id = store.new_run("project", "research", {})
+        page_a, _ = store.upsert_page(
+            "project", "https://a.example/report", "https://a.example/report",
+            "a.example", 2,
+        )
+        page_b, _ = store.upsert_page(
+            "project", "https://b.example/report", "https://b.example/report",
+            "b.example", 2,
+        )
+        rows = [
+            (run_id, "Factorial", "launched", "a 40Ah all-solid-state battery", page_a),
+            (run_id, "Factorial", "launched", "40Ah all-solid-state battery", page_b),
+        ]
+        store.conn.executemany(
+            "INSERT INTO claims (project, run_id, subject, predicate, object, quote,"
+            " source_page, evidence_id, status, contested) VALUES"
+            " ('project', ?, ?, ?, ?, 'quote', ?, ?, 'reported', 0)",
+            [(r[0], r[1], r[2], r[3], r[4], f"EV-{i:05d}") for i, r in enumerate(rows, 1)],
+        )
+        store.conn.commit()
+
+        assert mark_contested(store, "project") == 0
+        contested = store.conn.execute(
+            "SELECT COUNT(*) FROM claims WHERE contested = 1"
+        ).fetchone()[0]
+        assert contested == 0
+        assert normalize_triple("The Factorial", "launched", "a 40Ah battery") == (
+            "factorial", "launched", "40ah battery"
+        )
+    finally:
+        store.close()
+
+
+def test_mark_contested_flags_distinct_objects_from_distinct_sources(tmp_path):
+    store = Store(tmp_path / "test.sqlite")
+    try:
+        run_id = store.new_run("project", "research", {})
+        page_a, _ = store.upsert_page(
+            "project", "https://a.example/report", "https://a.example/report",
+            "a.example", 2,
+        )
+        page_b, _ = store.upsert_page(
+            "project", "https://b.example/report", "https://b.example/report",
+            "b.example", 2,
+        )
+        store.conn.executemany(
+            "INSERT INTO claims (project, run_id, subject, predicate, object, quote,"
+            " source_page, evidence_id, status, contested) VALUES"
+            " ('project', ?, 'Capacity', 'is', ?, 'quote', ?, ?, 'reported', 0)",
+            [
+                (run_id, "10 GWh", page_a, "EV-00001"),
+                (run_id, "The 20 GWh", page_b, "EV-00002"),
+            ],
+        )
+        store.conn.commit()
+
+        assert mark_contested(store, "project") == 2
+        assert store.conn.execute(
+            "SELECT COUNT(*) FROM claims WHERE contested = 1"
+        ).fetchone()[0] == 2
+    finally:
+        store.close()
+
+
+def test_claim_confidence_follows_source_tier_and_verifier_verdict():
+    assert claim_confidence(1) > claim_confidence(2) > claim_confidence(3) > claim_confidence(4)
+    assert claim_confidence(2, "supported") > claim_confidence(2)
+    assert claim_confidence(2, "partial") < claim_confidence(2)
+    assert 0.05 <= claim_confidence(None, "contradicted") <= 0.99

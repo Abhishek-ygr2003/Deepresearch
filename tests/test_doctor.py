@@ -142,6 +142,18 @@ def test_optional_dependency_checks_reflect_imports_and_config(monkeypatch):
     assert statuses["exports"] == WARN
     assert statuses["reranker"] == WARN
     assert statuses["api key"] == WARN
+    fixes = {check.name: check.fix for check in checks}
+    assert "dr-research" in fixes["vector store"]
+    assert "dr-research[exports]" in fixes["exports"]
+    assert "dr-research[rerank]" in fixes["reranker"]
+    assert "deepresearch" not in " ".join(fixes.values())
+
+
+def test_default_model_config_warns_without_dev_specific_ids():
+    check = doctor.check_model_config(_cfg())
+    assert check.status == WARN
+    assert "placeholder" in check.detail
+    assert "dr models" in check.fix
 
 
 def test_project_checks_report_healthy_and_corrupt_databases(tmp_path):

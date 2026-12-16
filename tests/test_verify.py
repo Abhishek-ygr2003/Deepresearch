@@ -137,6 +137,14 @@ def test_truncated_verification_keeps_verdicts_and_retries_only_missing_claims(t
             )
         ]
         assert statuses == ["verified", "contradicted"]
+        confidences = [
+            row["confidence"]
+            for row in store.conn.execute(
+                "SELECT confidence FROM claims WHERE project = 'project' ORDER BY id"
+            )
+        ]
+        assert confidences[0] > 0.6
+        assert confidences[1] < 0.6
     finally:
         store.close()
 

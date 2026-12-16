@@ -1,52 +1,233 @@
-[
-  {
-    "id": "iea-ev-sales-2024",
-    "question": "How many electric cars were sold globally in 2024, and what share of total car sales did they represent?",
-    "run_id": "r-20261216-083130-b208"
+{
+  "ndcg_recalculated": {
+    "date": "2026-12-16",
+    "fix": "evaluator counts each expected domain once (best rank) and caps nDCG at 1.0",
+    "changed": [
+      "who-malaria-2023 nDCG 1.50 -> 1.00",
+      "who-obesity-2024 nDCG 1.43 -> 1.00"
+    ],
+    "note": "same stored run artifacts (commit a551970); all non-nDCG metrics byte-identical"
   },
-  {
-    "id": "iea-data-centres-2024",
-    "question": "How much electricity did data centres consume worldwide in 2024, and what share of global electricity demand was that?",
-    "run_id": "r-20261216-083814-6a4f"
-  },
-  {
-    "id": "irena-solar-2024",
-    "question": "How much solar PV capacity was installed worldwide in 2024?",
-    "run_id": "r-20261216-084300-e236"
-  },
-  {
-    "id": "bnef-battery-prices-2024",
-    "question": "How much did lithium-ion battery pack prices fall in 2024?",
-    "run_id": "r-20261216-085338-d058"
-  },
-  {
-    "id": "wmo-warmest-year-2024",
-    "question": "How much warmer was 2024 than the pre-industrial average, and was it the warmest year on record?",
-    "run_id": "r-20261216-085504-c1df"
-  },
-  {
-    "id": "who-malaria-2023",
-    "question": "How many malaria cases and deaths were there worldwide in 2023?",
-    "run_id": "r-20261216-085617-c3db"
-  },
-  {
-    "id": "semi-billings-2024",
-    "question": "How large were global semiconductor equipment billings in 2024?",
-    "run_id": "r-20261216-085700-47f9"
-  },
-  {
-    "id": "stanford-us-ai-investment-2024",
-    "question": "How much private AI investment did the United States attract in 2024?",
-    "run_id": "r-20261216-085928-d945"
-  },
-  {
-    "id": "who-obesity-2024",
-    "question": "How many adults worldwide were overweight or living with obesity in 2024?",
-    "run_id": "r-20261216-090436-cda5"
-  },
-  {
-    "id": "iea-ev-sales-2025",
-    "question": "How many electric cars are expected to be sold worldwide in 2025?",
-    "run_id": "r-20261216-090857-6aa6"
-  }
-]
+  "cases": [
+    {
+      "id": "iea-ev-sales-2024",
+      "question": "How many electric cars were sold globally in 2024, and what share of total car sales did they represent?",
+      "run_id": "r-20261216-083130-b208",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 20,
+        "matched_claims": 1,
+        "precision": 0.05,
+        "recall": 0.5,
+        "f1": 0.09090909090909091,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "iea-data-centres-2024",
+      "question": "How much electricity did data centres consume worldwide in 2024, and what share of global electricity demand was that?",
+      "run_id": "r-20261216-083814-6a4f",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 11,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "irena-solar-2024",
+      "question": "How much solar PV capacity was installed worldwide in 2024?",
+      "run_id": "r-20261216-084300-e236",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 0.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.0,
+        "ndcg": 0.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 15,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "bnef-battery-prices-2024",
+      "question": "How much did lithium-ion battery pack prices fall in 2024?",
+      "run_id": "r-20261216-085338-d058",
+      "retrieval": {
+        "expected_sources": 2,
+        "retrieved_sources": 6,
+        "source_recall": 1.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.16666666666666666,
+        "ndcg": 0.21840743681816419
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 5,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "wmo-warmest-year-2024",
+      "question": "How much warmer was 2024 than the pre-industrial average, and was it the warmest year on record?",
+      "run_id": "r-20261216-085504-c1df",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 6,
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 3,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "who-malaria-2023",
+      "question": "How many malaria cases and deaths were there worldwide in 2023?",
+      "run_id": "r-20261216-085617-c3db",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 0,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 0.0
+      }
+    },
+    {
+      "id": "semi-billings-2024",
+      "question": "How large were global semiconductor equipment billings in 2024?",
+      "run_id": "r-20261216-085700-47f9",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 0.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.0,
+        "ndcg": 0.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 13,
+        "matched_claims": 1,
+        "precision": 0.07692307692307693,
+        "recall": 0.5,
+        "f1": 0.13333333333333336,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "stanford-us-ai-investment-2024",
+      "question": "How much private AI investment did the United States attract in 2024?",
+      "run_id": "r-20261216-085928-d945",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 22,
+        "matched_claims": 1,
+        "precision": 0.045454545454545456,
+        "recall": 0.5,
+        "f1": 0.08333333333333334,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "who-obesity-2024",
+      "question": "How many adults worldwide were overweight or living with obesity in 2024?",
+      "run_id": "r-20261216-090436-cda5",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 1.0,
+        "precision_at_5": 0.4,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 15,
+        "matched_claims": 1,
+        "precision": 0.06666666666666667,
+        "recall": 0.5,
+        "f1": 0.11764705882352941,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "iea-ev-sales-2025",
+      "question": "How many electric cars are expected to be sold worldwide in 2025?",
+      "run_id": "r-20261216-090857-6aa6",
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 0,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 0.0
+      }
+    }
+  ]
+}
