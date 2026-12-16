@@ -122,9 +122,9 @@ jobs:
             fi
             sleep 2
           done
+          docker logs dr-ci || true
           curl -fsS http://127.0.0.1:8765/api/health
           curl -fsS http://127.0.0.1:8765/ > /tmp/index.html
-          grep -qi "dr" /tmp/index.html
-          docker logs dr-ci
+          grep -qi "Research workspace" /tmp/index.html
           docker rm -f dr-ci
 
