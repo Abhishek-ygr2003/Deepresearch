@@ -11,9 +11,10 @@ the golden-E2E fixture CI fix, and the quality pass (full ruff/mypy, coverage ga
 - `5cb6eee` `test: add fake model server, golden E2E and security suite; harden prompts/secrets`
 - `afb9a02` `feat: provider abstraction, prompt files, SQLite caches, schema migrations, API-only serve`
 - `63041ed` `docs: add MkDocs Material site and refresh README/CHANGELOG`
-- `d763685` `fix: commit golden E2E fixture site and anchor ignore rules`
-- plus the `docs:` handoff refresh, the quality commit, and the E2E time-cap fix from this
-  pass (`d763685` … `3ff7460`; run `git log --oneline -6` for exact hashes).
+- `af0cd69` `fix: commit golden E2E fixture site and anchor ignore rules`
+- `d763685` `docs: refresh handoff, module tracker, and release snapshot`
+- plus the quality commit and the E2E time-cap fix from this pass
+  (`2bfbbc2`, `3ff7460`, `a9a9571`; run `git log --oneline -8` for exact hashes).
 
 Before this push the repo had a single commit (`6fc5e6b`, 2026-12-10) and 49 uncommitted
 files from earlier pipeline/UI work. All of that is now committed.
@@ -149,7 +150,8 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
   Docker should run `docker compose up --build` before v0.3.0 is announced.
 - CI for `6b25f4f` was green (all 5 jobs). CI run `49554750424` for `63041ed` failed only
   on `windows-latest / py3.12` because the fixture site was uncommitted. The fixture fix
-  landed in `d763685`; CI run `49699324776` was green across all 6 jobs. The quality pass
+  landed in `af0cd69`; CI run `49699324776` for `d763685` (which includes it) was green
+  across all 6 jobs. The quality pass
   (`2bfbbc2`) first failed on `py3.12` only because the golden E2E 10s cap was too tight
   under coverage (11.2s); `3ff7460` widens it to 30s, and run `49701759548` is green on
   all 6 jobs (Linux 3.11/3.12/3.13, Windows 3.12, package build, docs site).
@@ -160,8 +162,9 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 
 ### P0 — finish the publishable release
 
-1. ✅ **CI green** — runs `49699324776` (`d763685`) and `49701759548` (`3ff7460`) passed
-   all 6 jobs including Windows and the docs site. Re-check after every new commit.
+1. ✅ **CI green** — runs `49699324776` (`d763685`, includes `af0cd69`) and `49701759548`
+   (`3ff7460`) passed all 6 jobs including Windows and the docs site. Re-check after
+   every new commit.
 2. **Docker smoke test** — `docker compose up --build` on a machine with Docker; check
    `http://127.0.0.1:8765` and that `dr` reaches the host model endpoint. (Docker CLI absent
    here.)
@@ -242,8 +245,8 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 - Fixed writer fallback return arity, missing-run guards in `dr resume/status/evaluate`,
   CI fixture ignore bug, and shipped `py.typed` plus README badges. The golden-E2E time
   cap is now 30s (10s was too tight under coverage on CI).
-- Tests: 294 passed (~29s). Committed (`2bfbbc2`, `3ff7460`) and pushed; CI run
-  `49701759548` green on all 6 jobs.
+- Tests: 294 passed (~29s). Committed (`2bfbbc2`, `3ff7460`, `a9a9571`) and pushed; CI
+  run `49701759548` green on all 6 jobs.
 - Still blocked/deferred: Docker smoke test (no Docker CLI), real-model sample/GIF
   (no model endpoint), curated benchmark, PyPI trusted publisher.
 
