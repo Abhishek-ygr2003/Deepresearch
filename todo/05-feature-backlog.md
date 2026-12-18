@@ -9,7 +9,7 @@ This is the feature inventory, not a second release schedule. Work in release or
 - [x] **Iterative gap filling (`v0.4.0`)** — `p5b_gaps.py` links planned subquestions to
   verified claims (`subquestion_id`, `run_page_subquestions`), identifies unresolved parts,
   and runs bounded follow-up searches while `BudgetGate` permits. Never loops on covered
-  subquestions. *(Needs live benchmark scoring in `docs/benchmarks.md`.)*
+  subquestions. *(Measured on frozen `3ed6cee`: every completed case covered its single subquestion on pass 1, so no follow-up pass executed; see `docs/benchmarks.md`.)*
 - [x] **Source quality and diversity (`v0.4.0`)** — configurable source tiers
   (`src/dr/data/domain_tiers.yaml`), `quality.domain_allow/deny/tiers`, content-farm
   suppression (`deprioritize_patterns`), and coverage explanations.
@@ -19,9 +19,10 @@ This is the feature inventory, not a second release schedule. Work in release or
 - [x] **Robust retrieval and extraction (`v0.4.0`)** — Brave/Tavily/Exa/`composite`
   search adapters, region/language controls, `Retry-After` retries, per-domain fetching,
   and opt-in Playwright JS rendering (`dr-research[browser]`) under SSRF controls.
-- [~] **Evaluation quality gate** — nDCG `<= 1.0` fixed in `v0.3.1`; `benchmark.jsonl`
-  expanded to 20 cases + 5-case `holdout.jsonl` in `v0.4.0`. *Remaining:* human review of
-  the 10 new labels and live model-backed scoring before claiming improvement.
+- [x] **Evaluation quality gate** — nDCG `<= 1.0` fixed in `v0.3.1`; `benchmark.jsonl`
+  expanded to 20 reviewed cases + 5-case reviewed `holdout.jsonl` and both scored on frozen
+  `3ed6cee` / `run.bench.yaml` in `v0.4.0` (published in `docs/benchmarks.md`). Still a
+  small diagnostic set, not a like-for-like improvement claim over v0.3.0.
 - [ ] **1-hop primary-source link following (`v0.5`)** — follow explicit authoritative
   PDF/primary-source citations inside high-value fetched articles within page budgets.
 

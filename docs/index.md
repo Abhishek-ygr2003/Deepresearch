@@ -38,12 +38,14 @@ table.](media/demo.gif)
 - [Security](security.md) - threat model and hardening.
 - [Troubleshooting](troubleshooting.md) - common setup failures and FAQ.
 
-## Current status (0.3.1)
+## Current status (0.4.0)
 
-This is a working beta release candidate. Known gaps are documented honestly:
+v0.4.0 is a local beta release. Known gaps are documented honestly:
 
-- [Benchmark results](benchmarks.md) come from a small curated set (10 reviewed
-  cases) on one laptop configuration — a regression signal, not a model ranking.
+- [Benchmark results](benchmarks.md) come from a small curated set (20 reviewed
+  cases plus a separate 5-case holdout) on one laptop configuration — a
+  regression signal, not a model ranking. One benchmark case hit the 15-minute
+  wall-clock cap and is reported as `budget_stopped`.
 - Docker: image build, compose validation, and the `/api/health` probe run in CI;
   a local `docker compose up` against a host model endpoint is still untested on
   the maintainer's machine (no Docker there).

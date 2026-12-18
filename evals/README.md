@@ -35,13 +35,14 @@ quality depends on the review quality and topic coverage of the dataset.
   writes `benchmark_runs.json`.
 - `../docs/benchmarks.md` — the published numbers, hardware, exact command, and limitations.
 
-**Release rule:** do not use new aggregate v0.4 metrics as a release claim until the
-expanded benchmark and the holdout are both scored on the same frozen commit/config.
-Both label sets are reviewed; live scoring is pending, so the only measured numbers
-currently published remain the v0.3.0 ten-case baseline (re-scored in v0.3.1 with the
-fixed nDCG evaluator). The v0.3 baseline used the archived `run.bench.yaml` at commit
-`a551970` (Ollama/Qwen3 8B); the current `run.bench.yaml` is the frozen v0.4 config
-(LM Studio/Groot 125K context, 12-page budget, one bounded follow-up pass).
+**Release rule:** both label sets are reviewed, and both were scored on the same
+frozen commit/config (`3ed6cee`, `run.bench.yaml`) on 2026-12-18; the measured
+results are published in `docs/benchmarks.md`. The historical v0.3.0 ten-case
+baseline (re-scored in v0.3.1 with the fixed nDCG evaluator) used the archived
+`run.bench.yaml` at commit `a551970` (Ollama/Qwen3 8B), so do not treat the two
+sets as a like-for-like improvement comparison. The current `run.bench.yaml` is
+the frozen v0.4 config (LM Studio/Groot 125K context, 12-page budget, one bounded
+follow-up pass).
 
 Run the v0.4 benchmark and holdout with corpus isolation:
 

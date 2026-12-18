@@ -4,19 +4,26 @@ The goal is not a high test count: it is repeatable evidence that each report is
 budget-bounded, safe, and useful. Keep unit/integration tests deterministic and model-free;
 use separately controlled model-backed runs for research-quality measurements.
 
-## Current baseline (v0.4.0 working tree)
+## Current baseline (v0.4.0)
 
-- [x] **341 passed** (>80% coverage) in the v0.4.0 working tree (up from 294 / 82.7% at v0.3.0
-  and 306 / 84.3% at v0.3.1); CI gates ≥ 80% coverage, Ruff, mypy (48 source files),
-  packaging, strict docs, and Docker smoke checks.
+- [x] **343 passed** (84.98% line+branch coverage; up from 294 / 82.7% at v0.3.0
+  and 306 / 84.3% at v0.3.1) at v0.4.0; CI gates ≥ 80% coverage, Ruff, mypy (48 source
+  files), packaging, strict docs, and Docker smoke checks.
 - [x] A fake OpenAI-compatible model server and a local-site golden pipeline test exist.
 - [x] Evaluator nDCG > 1.0 defect was fixed in v0.3.1 (mean nDCG recalculated on stored
   artifacts: 0.81 → 0.72); 10-case reviewed baseline is published in `docs/benchmarks.md`.
 - [x] Scripted gap-loop, resume/dedup/budget-stop/zero-evidence, source-quality,
   search-adapter, fetch-politeness, and contradiction tests landed in `test_gap_loop.py`
   and `test_v04_features.py` (v0.4.0).
-- [ ] `benchmark.jsonl` (now 20 cases, 10 new pending maintainer review) and 5-case
-  `holdout.jsonl` have not yet been scored against a live model/search endpoint on v0.4.0.
+- [x] `benchmark.jsonl` (20 reviewed cases) and 5-case `holdout.jsonl` were scored on
+  frozen commit `3ed6cee` / `run.bench.yaml` with LM Studio/Groot and DuckDuckGo on
+  2026-12-18; per-case tables and caveats are in `docs/benchmarks.md`. Benchmark means:
+  source recall 0.875, nDCG 0.702, claim recall 0.300, quote integrity 0.950 (19/19 runs
+  with verified claims scored 1.00; one wall-clock stop), 32.2 verified claims/run. Holdout
+  means: source recall 0.500, nDCG 0.449, claim recall 0.100, quote integrity 1.000, 30.8
+  verified claims/run. Every completed case resolved its single subquestion on pass 1, so
+  the gap follow-up pass was not triggered; five holdout cases remain a smoke test, not a
+  statistical guarantee.
 
 ## 1. Iterative research-loop tests (M/L — Scripted Core Done in v0.4.0)
 

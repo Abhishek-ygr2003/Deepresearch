@@ -1,18 +1,17 @@
 {
-  "ndcg_recalculated": {
-    "date": "2026-12-16",
-    "fix": "evaluator counts each expected domain once (best rank) and caps nDCG at 1.0",
-    "changed": [
-      "who-malaria-2023 nDCG 1.50 -> 1.00",
-      "who-obesity-2024 nDCG 1.43 -> 1.00"
-    ],
-    "note": "same stored run artifacts (commit a551970); all non-nDCG metrics byte-identical"
-  },
+  "generated_at": "2026-12-18T07:07:46+00:00",
+  "commit": "3ed6ceee20e70bf9d9c57114726539889303b841",
+  "config": "C:\\Users\\2026\\Desktop\\project\\Deepresearch\\run.bench.yaml",
+  "config_sha256": "62abf0be0b89bbabbf8074a63f916c958834bd17a12d12e3c7090680d0055881",
+  "benchmark": "C:\\Users\\2026\\Desktop\\project\\Deepresearch\\evals\\benchmark.jsonl",
+  "isolated_projects": true,
   "cases": [
     {
       "id": "iea-ev-sales-2024",
       "question": "How many electric cars were sold globally in 2024, and what share of total car sales did they represent?",
-      "run_id": "r-20261216-083130-b208",
+      "project": "bench-iea-ev-sales-2024",
+      "run_id": "r-20261218-101638-01c2",
+      "evaluate_exit": 0,
       "retrieval": {
         "expected_sources": 1,
         "retrieved_sources": 5,
@@ -23,18 +22,20 @@
       },
       "claims": {
         "expected_claims": 2,
-        "verified_claims": 20,
+        "verified_claims": 42,
         "matched_claims": 1,
-        "precision": 0.05,
+        "precision": 0.023809523809523808,
         "recall": 0.5,
-        "f1": 0.09090909090909091,
+        "f1": 0.04545454545454545,
         "citation_quote_integrity": 1.0
       }
     },
     {
       "id": "iea-data-centres-2024",
       "question": "How much electricity did data centres consume worldwide in 2024, and what share of global electricity demand was that?",
-      "run_id": "r-20261216-083814-6a4f",
+      "project": "bench-iea-data-centres-2024",
+      "run_id": "r-20261218-102253-6add",
+      "evaluate_exit": 0,
       "retrieval": {
         "expected_sources": 1,
         "retrieved_sources": 5,
@@ -45,29 +46,31 @@
       },
       "claims": {
         "expected_claims": 2,
-        "verified_claims": 11,
-        "matched_claims": 0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
+        "verified_claims": 47,
+        "matched_claims": 1,
+        "precision": 0.02127659574468085,
+        "recall": 0.5,
+        "f1": 0.04081632653061224,
         "citation_quote_integrity": 1.0
       }
     },
     {
       "id": "irena-solar-2024",
       "question": "How much solar PV capacity was installed worldwide in 2024?",
-      "run_id": "r-20261216-084300-e236",
+      "project": "bench-irena-solar-2024",
+      "run_id": "r-20261218-103129-5eb8",
+      "evaluate_exit": 0,
       "retrieval": {
         "expected_sources": 1,
         "retrieved_sources": 5,
-        "source_recall": 0.0,
-        "precision_at_5": 0.0,
-        "mrr": 0.0,
-        "ndcg": 0.0
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163
       },
       "claims": {
         "expected_claims": 2,
-        "verified_claims": 15,
+        "verified_claims": 1,
         "matched_claims": 0,
         "precision": 0.0,
         "recall": 0.0,
@@ -78,80 +81,16 @@
     {
       "id": "bnef-battery-prices-2024",
       "question": "How much did lithium-ion battery pack prices fall in 2024?",
-      "run_id": "r-20261216-085338-d058",
+      "project": "bench-bnef-battery-prices-2024",
+      "run_id": "r-20261218-103341-2e87",
+      "evaluate_exit": 0,
       "retrieval": {
         "expected_sources": 2,
         "retrieved_sources": 6,
         "source_recall": 1.0,
-        "precision_at_5": 0.0,
-        "mrr": 0.16666666666666666,
-        "ndcg": 0.21840743681816419
-      },
-      "claims": {
-        "expected_claims": 2,
-        "verified_claims": 5,
-        "matched_claims": 0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
-        "citation_quote_integrity": 1.0
-      }
-    },
-    {
-      "id": "wmo-warmest-year-2024",
-      "question": "How much warmer was 2024 than the pre-industrial average, and was it the warmest year on record?",
-      "run_id": "r-20261216-085504-c1df",
-      "retrieval": {
-        "expected_sources": 1,
-        "retrieved_sources": 6,
-        "source_recall": 1.0,
         "precision_at_5": 0.2,
         "mrr": 1.0,
-        "ndcg": 1.0
-      },
-      "claims": {
-        "expected_claims": 2,
-        "verified_claims": 3,
-        "matched_claims": 0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
-        "citation_quote_integrity": 1.0
-      }
-    },
-    {
-      "id": "who-malaria-2023",
-      "question": "How many malaria cases and deaths were there worldwide in 2023?",
-      "run_id": "r-20261216-085617-c3db",
-      "retrieval": {
-        "expected_sources": 1,
-        "retrieved_sources": 4,
-        "source_recall": 1.0,
-        "precision_at_5": 0.5,
-        "mrr": 1.0,
-        "ndcg": 1.0
-      },
-      "claims": {
-        "expected_claims": 2,
-        "verified_claims": 0,
-        "matched_claims": 0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0,
-        "citation_quote_integrity": 0.0
-      }
-    },
-    {
-      "id": "semi-billings-2024",
-      "question": "How large were global semiconductor equipment billings in 2024?",
-      "run_id": "r-20261216-085700-47f9",
-      "retrieval": {
-        "expected_sources": 1,
-        "retrieved_sources": 5,
-        "source_recall": 0.0,
-        "precision_at_5": 0.0,
-        "mrr": 0.0,
-        "ndcg": 0.0
+        "ndcg": 0.6131471927654584
       },
       "claims": {
         "expected_claims": 2,
@@ -164,53 +103,107 @@
       }
     },
     {
-      "id": "stanford-us-ai-investment-2024",
-      "question": "How much private AI investment did the United States attract in 2024?",
-      "run_id": "r-20261216-085928-d945",
+      "id": "wmo-warmest-year-2024",
+      "question": "How much warmer was 2024 than the pre-industrial average, and was it the warmest year on record?",
+      "project": "bench-wmo-warmest-year-2024",
+      "run_id": "r-20261218-103609-8a02",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 6,
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 25,
+        "matched_claims": 2,
+        "precision": 0.08,
+        "recall": 1.0,
+        "f1": 0.14814814814814814,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "who-malaria-2023",
+      "question": "How many malaria cases and deaths were there worldwide in 2023?",
+      "project": "bench-who-malaria-2023",
+      "run_id": "r-20261218-104044-45d8",
+      "evaluate_exit": 0,
       "retrieval": {
         "expected_sources": 1,
         "retrieved_sources": 4,
         "source_recall": 1.0,
-        "precision_at_5": 0.25,
+        "precision_at_5": 0.5,
         "mrr": 1.0,
         "ndcg": 1.0
       },
       "claims": {
         "expected_claims": 2,
-        "verified_claims": 22,
+        "verified_claims": 27,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "semi-billings-2024",
+      "question": "How large were global semiconductor equipment billings in 2024?",
+      "project": "bench-semi-billings-2024",
+      "run_id": "r-20261218-104658-6ea4",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 6,
+        "source_recall": 0.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.0,
+        "ndcg": 0.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 5,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "stanford-us-ai-investment-2024",
+      "question": "How much private AI investment did the United States attract in 2024?",
+      "project": "bench-stanford-us-ai-investment-2024",
+      "run_id": "r-20261218-104822-6f68",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.5
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 65,
         "matched_claims": 1,
-        "precision": 0.045454545454545456,
+        "precision": 0.015384615384615385,
         "recall": 0.5,
-        "f1": 0.08333333333333334,
+        "f1": 0.029850746268656723,
         "citation_quote_integrity": 1.0
       }
     },
     {
       "id": "who-obesity-2024",
       "question": "How many adults worldwide were overweight or living with obesity in 2024?",
-      "run_id": "r-20261216-090436-cda5",
-      "retrieval": {
-        "expected_sources": 1,
-        "retrieved_sources": 5,
-        "source_recall": 1.0,
-        "precision_at_5": 0.4,
-        "mrr": 1.0,
-        "ndcg": 1.0
-      },
-      "claims": {
-        "expected_claims": 2,
-        "verified_claims": 15,
-        "matched_claims": 1,
-        "precision": 0.06666666666666667,
-        "recall": 0.5,
-        "f1": 0.11764705882352941,
-        "citation_quote_integrity": 1.0
-      }
-    },
-    {
-      "id": "iea-ev-sales-2025",
-      "question": "How many electric cars are expected to be sold worldwide in 2025?",
-      "run_id": "r-20261216-090857-6aa6",
+      "project": "bench-who-obesity-2024",
+      "run_id": "r-20261218-105733-767d",
+      "evaluate_exit": 0,
       "retrieval": {
         "expected_sources": 1,
         "retrieved_sources": 4,
@@ -218,6 +211,174 @@
         "precision_at_5": 0.25,
         "mrr": 1.0,
         "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 39,
+        "matched_claims": 1,
+        "precision": 0.02564102564102564,
+        "recall": 0.5,
+        "f1": 0.048780487804878044,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "iea-ev-sales-2025",
+      "question": "How many electric cars are expected to be sold worldwide in 2025?",
+      "project": "bench-iea-ev-sales-2025",
+      "run_id": "r-20261218-110603-2fcc",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 64,
+        "matched_claims": 1,
+        "precision": 0.015625,
+        "recall": 0.5,
+        "f1": 0.030303030303030304,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "iea-electricity-demand-2024",
+      "question": "How much did global electricity demand grow in 2024?",
+      "project": "bench-iea-electricity-demand-2024",
+      "run_id": "r-20261218-111834-3756",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 78,
+        "matched_claims": 2,
+        "precision": 0.02564102564102564,
+        "recall": 1.0,
+        "f1": 0.05,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "iea-renewables-2024",
+      "question": "How much renewable electricity capacity was added worldwide in 2024?",
+      "project": "bench-iea-renewables-2024",
+      "run_id": "r-20261218-113305-0070",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 3,
+        "source_recall": 1.0,
+        "precision_at_5": 0.3333333333333333,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 34,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "un-population-2024",
+      "question": "What was the world population in 2024, and when is it projected to peak?",
+      "project": "bench-un-population-2024",
+      "run_id": "r-20261218-113907-a0d7",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 7,
+        "source_recall": 1.0,
+        "precision_at_5": 0.2,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 34,
+        "matched_claims": 1,
+        "precision": 0.029411764705882353,
+        "recall": 0.5,
+        "f1": 0.05555555555555555,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "nasa-co2-2024",
+      "question": "What was the atmospheric carbon dioxide concentration in 2024?",
+      "project": "bench-nasa-co2-2024",
+      "run_id": "r-20261218-114719-34bd",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 2,
+        "retrieved_sources": 5,
+        "source_recall": 0.5,
+        "precision_at_5": 0.2,
+        "mrr": 0.25,
+        "ndcg": 0.2640681225725909
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 8,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "who-air-pollution-deaths",
+      "question": "How many premature deaths are linked to outdoor air pollution worldwide each year?",
+      "project": "bench-who-air-pollution-deaths",
+      "run_id": "r-20261218-114933-a672",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 3,
+        "source_recall": 1.0,
+        "precision_at_5": 0.3333333333333333,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 77,
+        "matched_claims": 1,
+        "precision": 0.012987012987012988,
+        "recall": 0.5,
+        "f1": 0.025316455696202535,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "unep-plastic-waste",
+      "question": "How much plastic waste is generated globally each year?",
+      "project": "bench-unep-plastic-waste",
+      "run_id": "r-20261218-120126-ea1d",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 0.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.0,
+        "ndcg": 0.0
       },
       "claims": {
         "expected_claims": 2,
@@ -227,6 +388,102 @@
         "recall": 0.0,
         "f1": 0.0,
         "citation_quote_integrity": 0.0
+      }
+    },
+    {
+      "id": "who-tuberculosis-2023",
+      "question": "How many people died from tuberculosis in 2023?",
+      "project": "bench-who-tuberculosis-2023",
+      "run_id": "r-20261218-121700-fa8b",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 19,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "itu-internet-2024",
+      "question": "How many people used the internet worldwide in 2024?",
+      "project": "bench-itu-internet-2024",
+      "run_id": "r-20261218-122129-5aa8",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 0.3333333333333333,
+        "ndcg": 0.5
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 38,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "oecd-tax-gdp-2023",
+      "question": "What share of GDP did tax revenue represent across OECD countries in 2023?",
+      "project": "bench-oecd-tax-gdp-2023",
+      "run_id": "r-20261218-123141-28d3",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 10,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "who-rabies-deaths",
+      "question": "How many people die from rabies each year?",
+      "project": "bench-who-rabies-deaths",
+      "run_id": "r-20261218-123355-b6c7",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.25,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 18,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
       }
     }
   ]

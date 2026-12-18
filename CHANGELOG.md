@@ -44,8 +44,16 @@ All notable changes to this project are documented here. The format follows
   maintainer-reviewed against the cited authoritative publications on 2026-12-18 and
   corrected where wording or figures were imprecise (including electricity demand,
   renewables, population peak, air pollution, plastic waste, OECD tax, rabies, measles,
-  and oil demand). Live scoring on one frozen commit/config is pending; no new aggregate
-  metric is claimed yet.
+  and oil demand). Both sets were scored on frozen commit `3ed6cee` with `run.bench.yaml`
+  (LM Studio Groot 19B, 125K context, isolated projects). The 20-case benchmark means are
+  source recall 0.875, P@5 0.226, MRR 0.676, nDCG 0.702, claim recall 0.300, claim
+  precision 0.016, claim F1 0.030, quote integrity 0.950 (19/19 runs with verified claims
+  scored 1.00; `unep-plastic-waste` hit the 15-minute cap with 0 verified claims), and 32.2
+  verified claims/run. The 5-case holdout means are source recall 0.500, nDCG 0.449, claim
+  recall 0.100, quote integrity 1.000, and 30.8 verified claims/run. `docs/benchmarks.md`
+  records per-case rows, the wall-clock stop, and the fact that the gap follow-up pass did
+  not execute because every completed case met coverage on pass 1. These are small
+  diagnostic sets, not a like-for-like improvement over the v0.3.0 baseline.
 
 ### Changed
 

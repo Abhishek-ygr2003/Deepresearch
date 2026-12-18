@@ -15,20 +15,20 @@ The v0.3.0 foundation (`P0–P6` state machine, atomic `BudgetGate`, SQLite ledg
 - [x] **Atomic Budget Reservations (`src/dr/budget.py`)**: `budget_reservations` table checked atomically before dispatch and released in `finally`.
 - [x] **SQLite Caches & Schema Migrations (`src/dr/store.py`)**: `llm_cache` + `embedding_cache` with partial-hit embedding batches; `PRAGMA user_version = 3` (`v0.4` pass/subquestion provenance) + `dr migrate`.
 - [x] **v0.3.1 Hardening**: neutral `_area_queries`, `Store.close()` across CLI, `nDCG ≤ 1.0`, dynamic tier/verdict claim confidence, normalized `mark_contested`, webhook SSRF validator (`webhooks.allow_private: false`).
-- [x] **v0.4.0 Research-Quality Architecture (working tree, pending live eval)**: `src/dr/phases/p5b_gaps.py` bounded gap loop + `planner/gaps.md`; Brave/Tavily/Exa/`composite` search adapters; `src/dr/data/domain_tiers.yaml` + anti-SEO scoring; `FetchCfg` politeness/retries + opt-in Playwright JS fallback (`dr-research[browser]`); `digest.*`/`verify.*`/`report.*` config sections; contradiction-aware synthesis.
+- [x] **v0.4.0 Research-Quality Architecture (measured on frozen `3ed6cee`)**: `src/dr/phases/p5b_gaps.py` bounded gap loop + `planner/gaps.md`; Brave/Tavily/Exa/`composite` search adapters; `src/dr/data/domain_tiers.yaml` + anti-SEO scoring; `FetchCfg` politeness/retries + opt-in Playwright JS fallback (`dr-research[browser]`); `digest.*`/`verify.*`/`report.*` config sections; contradiction-aware synthesis.
 
 ---
 
-## Part 2 — Research Quality Refinements (v0.4 Live Eval + v0.5 Follow-ups)
+## Part 2 — Research Quality Refinements (v0.4 Measured + v0.5 Follow-ups)
 
-### 2.1 Iterative Gap-Filling Loop (`P5b` — Implemented, Live Eval Pending)
+### 2.1 Iterative Gap-Filling Loop (`P5b` — Implemented, Measured with Zero Triggers)
 
 **What is built (`src/dr/phases/p5b_gaps.py`, `src/dr/pipeline.py`):**
 `pipeline.py` now runs bounded passes (`gap.max_passes`, `gap.max_pages_per_pass`, `gap.max_queries_per_subquestion`) gated by `BudgetGate.level() == 0`. `p5b_gaps.py` computes per-subquestion verified-claim coverage using `claims.subquestion_id` and `run_page_subquestions`, invokes `planner/gaps.md` (with heuristic fallback), deduplicates prior queries, and stops cleanly with explicit coverage-gap reporting when evidence is absent.
 
 **Remaining in v0.5 to close the remaining gap vs. frontier Deep Research:**
 - [ ] **Bounded 1-hop primary-source link traversal (`P3b`):** when a high-tier summary/news article cites an authoritative PDF or report URL (e.g., `.gov`, `.edu`, `iea.org`, `irena.org`), allow bounded same-run follow-up ingestion within `budget.max_pages`.
-- [ ] **Live v0.4 benchmark & holdout scoring:** validate `p5b_gaps` + anti-SEO tiers + contradiction synthesis on the 20-case `evals/benchmark.jsonl` and 5-case `evals/holdout.jsonl`.
+- [x] **v0.4 benchmark & holdout scoring:** scored on frozen `3ed6cee` / `run.bench.yaml` on 2026-12-18; results in `docs/benchmarks.md`. Caveat: every completed case met its single-subquestion coverage threshold on pass 1, so the gap loop did not execute in these runs; it remains unit/integration-tested (`tests/test_gap_loop.py`).
 
 ### 2.2 Shared SSRF Helper & Retrieval Polish
 

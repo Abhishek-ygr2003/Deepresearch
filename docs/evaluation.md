@@ -28,9 +28,11 @@ and known failure modes. Only runs that were actually executed are reported.
 v0.4 expands `evals/benchmark.jsonl` to 20 cases and adds a separate five-case
 `evals/holdout.jsonl`. All labels were maintainer-reviewed against the cited
 authoritative publications on 2026-12-18 (with label corrections where the
-original draft claim was imprecise). Live scoring on one frozen commit/config is
-pending; do not use new aggregate scores as a release claim until both sets are
-scored and published.
+original draft claim was imprecise). Both sets were scored on one frozen commit
+and config (`3ed6cee`, `run.bench.yaml`), and the measured results are published
+in [Benchmarks](benchmarks.md). Keep treating the sets as small diagnostics: do
+not tune on the holdout, and do not present these numbers as a general quality
+guarantee.
 
 ## Running on your own questions
 

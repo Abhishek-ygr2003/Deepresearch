@@ -34,7 +34,7 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 
 ---
 
-## v0.4 — "Competitive Research Quality" (CODE LANDED IN WORKING TREE; PENDING LIVE EVAL & RELEASE)
+## v0.4 — "Competitive Research Quality" (COMMITTED & TAGGED `v0.4.0` 2026-12-18; NOT YET PUSHED/PUBLISHED)
 
 **Theme:** Close the biggest gap vs. ChatGPT/Gemini/Perplexity and `open_deep_research`: turn `dr` from a 1-pass scraper into an **iterative, multi-hop research engine** with clean sources.
 
@@ -44,9 +44,9 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 - [x] **Resilient Fetch + Optional JS Fallback** — Transient retries with `Retry-After`, per-domain concurrency/interval limiter, optional `fetch.robots`, and opt-in `dr-research[browser]` Playwright fallback for soft-blocked or JS-required pages under the same SSRF checks (no CAPTCHA/paywall bypass). (L)
 - [x] **Expose Tunable Extraction/Chunking/Synthesis Knobs** — Chunk size/overlap, semantic-dedup threshold, embed batch budget, extraction batch/chunk/claim/quote limits, verifier batch limits, and `report.reasoning_effort` moved into `digest.*`, `verify.*`, `report.*` config sections. (M)
 - [x] **Contradiction-Aware Synthesis** — Writer prompt requires explicit comparison/attribution of conflicting values; code adds attributed, cited conflict prose for verified disagreements across distinct domains and reports coverage gaps. (M)
-- [ ] **Benchmark Review, Live Scoring & Release** — Maintainer review of the 10 new labels in `evals/benchmark.jsonl` (now 20 cases) + 5-case `evals/holdout.jsonl`, run live model/search evaluation on a frozen commit/config, update `docs/benchmarks.md`, then commit and tag `v0.4.0`. (S/M)
+- [x] **Benchmark Review, Live Scoring & Release** — All 15 new labels in `evals/benchmark.jsonl` (20 cases) + `evals/holdout.jsonl` (5 cases) were maintainer-reviewed, scored on frozen commit `3ed6cee` / `run.bench.yaml` (LM Studio/Groot 125K, DuckDuckGo, isolated projects) on 2026-12-18, published in `docs/benchmarks.md`, committed with results, and tagged `v0.4.0`. (S/M)
 
-**Exit:** corrected metrics are reproducible against the v0.3.0 baseline; the 10-case diagnostic set shows improvement without quote-integrity regression, and an independently reviewed holdout shows no material regression. A zero-verified-claim result is acceptable when the evidence is genuinely insufficient; the report must explain the gap rather than manufacture claims. Treat **0.50 claim recall** as a stretch target on the diagnostic set, not a guarantee or general quality claim.
+**Exit:** measured on one frozen commit/config and published in `docs/benchmarks.md`: 20-case benchmark mean source recall 0.875, nDCG 0.702, claim recall 0.300, quote integrity 0.950 (one `budget_stopped` case with zero verified claims; all 19 completed runs scored 1.00), 32.2 verified claims/run; 5-case holdout mean source recall 0.500, nDCG 0.449, claim recall 0.100, quote integrity 1.000, 30.8 verified claims/run. The gap follow-up pass did not execute because every completed case met its single-subquestion coverage threshold on pass 1. The different model/config/label set makes this a new diagnostic baseline, not a like-for-like improvement claim over v0.3.0. Claim recall **0.50** remains a v0.4-stretch/v0.5 normalization target, not a guarantee. A zero-verified-claim result is acceptable when evidence is genuinely insufficient; the report explains the gap rather than manufacturing claims.
 
 ---
 
@@ -106,11 +106,11 @@ case, and nDCG currently has a normalization defect; repair the evaluator and es
 reviewed holdout before using any target as a release gate. Never suppress a legitimate
 zero-evidence outcome to satisfy a metric.
 
-| Metric | v0.3.0 / v0.3.1 (Actual) | v0.4 (Pending live eval) | v0.6 (Service) | v1.0 (Reviewed-set goal) |
+| Metric | v0.3.0 / v0.3.1 (Actual, 10 cases) | v0.4 (Actual, 20 cases; 5-case holdout) | v0.6 (Service) | v1.0 (Reviewed-set goal) |
 |---|---|---|---|---|
-| Source Recall | 0.80 | Improve without reducing quality | Preserve | ≥ 0.90 target |
-| **Claim Recall** | **0.20** | **≥ 0.50 stretch target** | Preserve | **≥ 0.65 stretch target** (30+ reviewed cases + holdout) |
-| Quote Integrity | 0.80 (zero-claim cases score 0 by definition) | No regression | No regression | ≥ 0.95 target on applicable claims |
+| Source Recall | 0.80 | 0.875 (holdout 0.500) | Preserve | ≥ 0.90 target |
+| **Claim Recall** | **0.20** | **0.300 (holdout 0.100)** | Preserve | **≥ 0.65 stretch target** (30+ reviewed cases + holdout) |
+| Quote Integrity | 0.80 (zero-claim cases score 0 by definition) | 0.950 (19/19 with verified claims at 1.00; holdout 1.000) | No regression | ≥ 0.95 target on applicable claims |
 | Concurrent Web Runs | 1 (HTTP 409 lock) | 1 | N workers (local queue) | Horizontal `dr worker` pool |
 | Auth & Multi-Tenancy | None (loopback) | None (loopback) | API key / OIDC + RBAC | Tenant quotas + Audit log |
 | Storage Backends | SQLite + LanceDB + FS | SQLite + LanceDB + FS | SQLite/LanceDB + Job table | Local OR Postgres + pgvector + S3 |

@@ -7,11 +7,21 @@ P0-P6 pipeline searches and fetches sources, extracts and verifies quote-backed 
 then assembles cited reports. SQLite stores project/run state and the audit ledger; LanceDB
 stores vectors. Local mode must stay usable without Postgres, Redis, or Kubernetes.
 
-The current release is v0.3.1. The published 10-case benchmark is a diagnostic baseline,
-not proof of broad research quality: claim recall is 0.20. The nDCG evaluator defect
-(repeated URLs from one expected domain counted separately) was fixed in v0.3.1 and the
-published values recalculated on the stored artifacts (mean nDCG 0.72). Do not claim a
-metric improvement unless the stored artifacts are re-scored with the current evaluator.
+The current release is v0.4.0. The published 20-case benchmark and separate 5-case holdout
+were scored on frozen commit `3ed6cee` with `run.bench.yaml` on 2026-12-18 (LM Studio/Groot,
+125K context, DuckDuckGo, isolated projects). Benchmark means: source recall 0.875, P@5
+0.226, MRR 0.676, nDCG 0.702, claim recall 0.300, claim precision 0.016, claim F1 0.030,
+quote integrity 0.950, 32.2 verified claims/run. Nineteen cases finished `done`;
+`unep-plastic-waste` hit the 15-minute wall-clock cap during P4 with 0 verified claims,
+which accounts for the 0.950 mean quote integrity (all 19 runs with verified claims scored
+1.00). The gap follow-up pass did not execute in these runs because every completed case
+met its single-subquestion coverage threshold on pass 1. Holdout means: source recall 0.500,
+nDCG 0.449, claim recall 0.100, quote integrity 1.000, 30.8 verified claims/run. The
+historical 10-case v0.3.0 diagnostic baseline (re-scored in v0.3.1 for nDCG) was 0.80
+source recall, 0.72 nDCG, and 0.20 claim recall with a different model/config; do not treat
+the two as a like-for-like improvement or claim a metric improvement unless stored artifacts
+are re-scored with the current evaluator. These are small diagnostic sets, not broad proof
+of research quality; never tune against the holdout.
 
 ## Repository map
 

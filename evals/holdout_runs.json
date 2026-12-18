@@ -1,0 +1,130 @@
+{
+  "generated_at": "2026-12-18T11:12:40+00:00",
+  "commit": "3ed6ceee20e70bf9d9c57114726539889303b841",
+  "config": "C:\\Users\\2026\\Desktop\\project\\Deepresearch\\run.bench.yaml",
+  "config_sha256": "62abf0be0b89bbabbf8074a63f916c958834bd17a12d12e3c7090680d0055881",
+  "benchmark": "C:\\Users\\2026\\Desktop\\project\\Deepresearch\\evals\\holdout.jsonl",
+  "isolated_projects": true,
+  "cases": [
+    {
+      "id": "nasa-sea-level-rise",
+      "question": "How much has global average sea level risen since 1993?",
+      "project": "bench-nasa-sea-level-rise",
+      "run_id": "r-20261218-123756-fcad",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 2,
+        "retrieved_sources": 4,
+        "source_recall": 0.5,
+        "precision_at_5": 1.0,
+        "mrr": 1.0,
+        "ndcg": 0.6131471927654584
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 15,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "ipcc-warming-level",
+      "question": "How much has global warming reached above pre-industrial levels?",
+      "project": "bench-ipcc-warming-level",
+      "run_id": "r-20261218-124126-8133",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 6,
+        "source_recall": 0.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.0,
+        "ndcg": 0.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 42,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "who-measles-2023",
+      "question": "How many measles cases and deaths were estimated worldwide in 2023?",
+      "project": "bench-who-measles-2023",
+      "run_id": "r-20261218-125356-d924",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 4,
+        "source_recall": 1.0,
+        "precision_at_5": 0.5,
+        "mrr": 1.0,
+        "ndcg": 1.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 20,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "fao-hunger-2024",
+      "question": "How many people faced hunger in 2024?",
+      "project": "bench-fao-hunger-2024",
+      "run_id": "r-20261218-125915-0aec",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 5,
+        "source_recall": 0.0,
+        "precision_at_5": 0.0,
+        "mrr": 0.0,
+        "ndcg": 0.0
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 31,
+        "matched_claims": 1,
+        "precision": 0.03225806451612903,
+        "recall": 0.5,
+        "f1": 0.06060606060606061,
+        "citation_quote_integrity": 1.0
+      }
+    },
+    {
+      "id": "iea-oil-demand-2025",
+      "question": "How much oil demand is expected worldwide in 2025?",
+      "project": "bench-iea-oil-demand-2025",
+      "run_id": "r-20261218-163313-acdb",
+      "evaluate_exit": 0,
+      "retrieval": {
+        "expected_sources": 1,
+        "retrieved_sources": 3,
+        "source_recall": 1.0,
+        "precision_at_5": 0.3333333333333333,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575
+      },
+      "claims": {
+        "expected_claims": 2,
+        "verified_claims": 46,
+        "matched_claims": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "citation_quote_integrity": 1.0
+      }
+    }
+  ]
+}

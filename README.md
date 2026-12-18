@@ -265,8 +265,8 @@ telemetry is sent unless an endpoint is explicitly configured.
 - **Single-user UI** — no auth; loopback by default.
 - **Public sources only** — fetches reject private-network destinations; paywalled and
   bot-walled pages are recorded as rejected in coverage.
-- **No live benchmark numbers yet** — the evaluator and template exist; a curated
-  benchmark with published metrics is still to do.
+- **Small benchmark** — the 20-case reviewed benchmark and 5-case holdout are small
+  diagnostics on one laptop configuration; see [the measured numbers](docs/benchmarks.md).
 - **Not professional advice** — verify important claims yourself.
 
 ## License

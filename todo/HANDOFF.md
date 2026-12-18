@@ -1,16 +1,14 @@
 # Handoff — Resume Here
 
-**Stop point:** 2026-12-17, `v0.3.1` published on PyPI (`97afa88` / `70120ee`), and **`v0.4.0`
-research-quality implementation landed in the uncommitted working tree** (`341 passed`,
-ruff clean, mypy clean across 48 source files, live LM Studio validation complete on one
-case). **Not yet done for v0.4.0:**
-maintainer review of the 10 new labels in `evals/benchmark.jsonl` (now 20 cases) +
-live model/search scoring on `benchmark.jsonl` and `evals/holdout.jsonl`, updating
-`docs/benchmarks.md` with real measured results, and committing/tagging `v0.4.0`.
-**Next phases after v0.4.0:** `v0.5` (async/capability-gated parallelism, `dr ingest`,
-`dr ask`, report templates, `dr bench`) → `v0.6` (multi-run queue, API-key/OIDC auth,
-RBAC, tenant quotas, SSE dashboard) → `v1.0` (Postgres/pgvector/S3/Redis protocols
-alongside zero-setup local mode).
+**Stop point:** 2026-12-18, `v0.4.0` committed and tagged locally (`evals/benchmark_runs.json`
+and `evals/holdout_runs.json` updated with measured results), with the v0.4 benchmark and
+holdout scored on frozen commit `3ed6cee` / `run.bench.yaml`. **Not yet pushed or published:**
+no push to GitHub, no PyPI/GHCR release for 0.4.0 yet; `dr-research==0.3.1` remains the latest
+PyPI release. Validation: **343 passed**, 84.98% coverage, ruff clean, mypy clean (48 source
+files), `mkdocs build --strict` clean. **Next phases:** `v0.5` (async/capability-gated
+parallelism, normalized claim matching + realistic labels, `dr ingest`, `dr ask`, report
+templates, `dr bench`) → `v0.6` (multi-run queue, API-key/OIDC auth, RBAC, tenant quotas,
+SSE dashboard) → `v1.0` (Postgres/pgvector/S3/Redis protocols alongside zero-setup local mode).
 **Branch:** `main` · **Remote:** `origin` → `https://github.com/Abhishek-ygr2003/Deepresearch.git`
 **Worktree note:** still check `git status --short` before beginning; see `AGENTS.md`
 for working rules (preserve pre-existing changes, verify audit hypotheses in code).
@@ -124,7 +122,7 @@ manifest `prompts` + `cache` sections. Quality pass adds `test_recall.py`,
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q --cov=dr --cov-report=term --cov-fail-under=80
-# expected: 341 passed in ~17s (v0.4.0 working tree)
+# expected: 343 passed in ~31s, 84.98% coverage (v0.4.0)
 # (PDF/DOCX/PPTX tests skip if reportlab/python-docx are not installed; CI installs them)
 
 .\.venv\Scripts\python.exe -m ruff check src tests scripts
@@ -185,7 +183,7 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
    metric only after rerunning the evaluator against existing run artifacts.~~ Done:
    306 tests (~84% coverage); benchmark re-scored on stored artifacts (mean nDCG 0.72).
 
-### v0.4 — research quality (CODE LANDED IN WORKING TREE; PENDING LIVE EVAL & TAG)
+### v0.4 — research quality (SHIPPED IN LOCAL COMMIT/TAG `v0.4.0`; NOT PUSHED)
 
 3. ~~Implement a bounded per-subquestion gap loop with explicit pass provenance and
    `BudgetGate` stop conditions; test resume, deduplication, and zero-evidence outcomes.~~ Done (`p5b_gaps.py`, `test_gap_loop.py`).
@@ -193,10 +191,17 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
    and diagnostic coverage explanations.~~ Done (`domain_tiers.yaml`, `deprioritize_patterns`, attributed conflict prose).
 5. ~~Add configurable search adapters and polite resilient fetching; keep browser rendering
    opt-in and within the common SSRF policy.~~ Done (`brave`/`tavily`/`exa`/`composite`, `FetchCfg`, `dr-research[browser]`).
-6. **Remaining to ship v0.4.0:** maintainer review of the 10 new labels in `evals/benchmark.jsonl`
-   (20 cases total) + `evals/holdout.jsonl` (5 cases), run live model/search scoring, publish
-   measured numbers in `docs/benchmarks.md`, then commit & tag `v0.4.0`. (Baseline remains the
-   10-case v0.3.x 0.20 claim recall until measured.)
+6. ~~**Remaining to ship v0.4.0:** maintainer review of the 10 new labels in
+   `evals/benchmark.jsonl` (20 cases total) + `evals/holdout.jsonl` (5 cases), run live
+   model/search scoring, publish measured numbers in `docs/benchmarks.md`, then commit &
+   tag `v0.4.0`.~~ Done 2026-12-18 on frozen commit `3ed6cee` / `run.bench.yaml`:
+   benchmark mean source recall 0.875, P@5 0.226, MRR 0.676, nDCG 0.702, claim recall
+   0.300, quote integrity 0.950, 32.2 verified/run (19 done, `unep-plastic-waste`
+   `budget_stopped` at 15 min); holdout 5-case mean source recall 0.500, nDCG 0.449,
+   claim recall 0.100, quote integrity 1.000, 30.8 verified/run. Gap follow-up pass did
+   not execute because every completed case met pass-1 single-subquestion coverage.
+   Results committed in `evals/benchmark_runs.json` + `evals/holdout_runs.json`; tag
+   `v0.4.0` is local only (not pushed). PyPI remains 0.3.1.
 
 ### v0.5 — local workflow and measured performance
 
@@ -459,6 +464,32 @@ with the enterprise storage work.
 - Still open for v0.4 release: maintainer review of the 10 new labels, full 20-case
   benchmark + 5-case holdout scoring on one frozen config/commit, update
   `docs/benchmarks.md` with measured results, then commit/tag `v0.4.0`.
+
+### 2026-12-18 — v0.4.0 benchmark + holdout scored on frozen commit, released locally
+
+- Froze v0.4 code/config/labels at commit `3ed6cee` (`run.bench.yaml` SHA-256
+  `62abf0be...d0055881`) and scored the reviewed 20-case benchmark and disjoint 5-case
+  holdout on 2026-12-18 with LM Studio/Groot 125K + nomic embeddings and DuckDuckGo,
+  isolated projects, 15-min / 12-page / 200k-token / 1-subquestion config.
+- Benchmark: 19 `done`, 1 `budget_stopped` (`unep-plastic-waste`, wall clock 15.5 min in
+  P4, 6 pages, 134,937 tokens, 0 verified claims); means source recall 0.875, P@5 0.226,
+  MRR 0.676, nDCG 0.702, claim recall 0.300, claim precision 0.016, claim F1 0.030,
+  quote integrity 0.950 (all 19 runs with verified claims scored 1.00), 32.2 verified/run.
+  Every completed case reported `gap_analysis: every subquestion has verified claims`, so
+  no bounded follow-up pass ran.
+- Holdout: cases 1–4 scored before a power interruption; case 5 (`iea-oil-demand-2025`)
+  was re-executed fresh on the same commit/config in a clean data dir and merged into
+  `evals/holdout_runs.json`. All 5 `done`: means source recall 0.500, P@5 0.367, MRR 0.500,
+  nDCG 0.449, claim recall 0.100 (1/10 labelled claims), quote integrity 1.000, 30.8
+  verified/run.
+- Published per-case tables, environment, commit/config hashes, reproduction commands, and
+  caveats in `docs/benchmarks.md`; updated `evals/README.md`, `docs/evaluation.md`,
+  `docs/index.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md`, `todo/README.md`,
+  `todo/02-architecture.md`, `todo/05-feature-backlog.md`,
+  `todo/06-quality-and-testing.md`, `todo/08-roadmap.md`, `todo/MODULES.md`, and handoff.
+- Validation: 343 tests passed, 84.98% coverage, ruff clean, mypy clean (48 files),
+  `mkdocs build --strict` clean. Results and docs committed and tagged `v0.4.0` locally;
+  not pushed, PyPI remains `0.3.1`.
 
 ---
 
