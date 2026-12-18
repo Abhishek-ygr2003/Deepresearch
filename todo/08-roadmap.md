@@ -34,7 +34,7 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 
 ---
 
-## v0.4 — "Competitive Research Quality" (COMMITTED & TAGGED `v0.4.0` 2026-12-18; NOT YET PUSHED/PUBLISHED)
+## v0.4 — "Competitive Research Quality" (RELEASED 2026-12-18; tag `v0.4.0` pushed and published)
 
 **Theme:** Close the biggest gap vs. ChatGPT/Gemini/Perplexity and `open_deep_research`: turn `dr` from a 1-pass scraper into an **iterative, multi-hop research engine** with clean sources.
 
@@ -50,21 +50,36 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 
 ---
 
-## v0.5 — "Fast, Inspectable, Extensible Corpus" (2 weeks)
+## Next focus — validate and distribute v0.4 before building bigger (2026-12-18)
 
-**Theme:** Throughput on concurrent backends, rich report formats, and local corpus workflows.
+**Theme:** get real evidence and real users instead of adding more surface area.
 
-- [ ] **Async Service Layer & Concurrent LLM Stages** — `httpx.AsyncClient` in `OpenAIBackend`; `RunContext` + `services/` builder; parallel P4 extraction, P5 verification, and P6 synthesis gated behind `Capabilities.concurrent` + per-role semaphores + pre-allocated deterministic `EV-` IDs. (L)
-- [ ] **Parallel Embedding Requests** — Fan out `EMBED_TOKEN_BUDGET` batches concurrently when backend supports concurrency. (S)
-- [ ] **Local Corpus & Connectors** — `dr ingest ./dir` / `--urls`, RSS/Atom feeds, arXiv/PubMed connectors, and `dr ask <run_id> "..."` (grounded QA over stored claims/chunks without new web fetch). (L)
-- [ ] **Report Templates & Citation Styles** — `report.template` (`technical`, `executive`, `due_diligence`, `lit_review`) and `report.citation_style` (`numeric`, `author_year`, `footnote`). (M)
-- [ ] **UX & Observability** — Rich live terminal progress, `--json` NDJSON event stream, `dr bench`, `dr diff`, `dr clean`, `dr backup/restore`, `dr resume --from pN`, and cancel mid-HTTP-request propagation. (L)
+- [x] Push `main` and tag `v0.4.0`; Release workflow succeeded and published PyPI `dr-research==0.4.0` and GitHub release `v0.4.0` (verified); CI runs on `main`.
+- [ ] Share the release with 5–10 users and collect failing research questions, reports, and setup issues.
+- [ ] Build a harder multi-hop evaluation set where pass 1 genuinely misses evidence; confirm the bounded gap pass executes live and measure whether final reports improve.
+- [ ] Review reports manually on a small realistic set; add a second model and search backend to check robustness, without tuning on the holdout.
+- [ ] Fix the measured failures first: expected-domain retrieval misses (`semi-billings-2024`, `unep-plastic-waste`, `ipcc.ch`, `fao.org`), claim extraction/matching (version any matcher change and use realistic multi-claim labels), and the wall-clock checkpoint/overshoot behavior.
+- [ ] Keep process light: maintain one short backlog + handoff note; treat older plans as reference.
 
-**Exit:** measured phase-level baseline exists; concurrent endpoints show a repeatable speedup over serial execution with identical evidence/citation invariants; `dr ingest` + `dr ask` work offline. Report results and hardware rather than assuming a universal 2–3× gain.
+**Exit:** release is public, real user feedback exists, at least one live run exercises the gap path, and the next changes target documented failures rather than planned features.
 
 ---
 
-## v0.6 — "Multi-User Queue, Auth & Dashboard Upgrade" (2–3 weeks)
+## v0.5 — "Validated Research Quality" (NEXT; reduced scope)
+
+**Theme:** make the evidence chain reliably better for real questions, then add local workflow features only where users want them.
+
+- [ ] **Evaluation realism & claim matching** — multi-force labels per case, a bounded manual report-quality check, and versioned normalized claim matching evaluated against realistic labels. (M)
+- [ ] **Retrieval and extraction fixes** — improve query planning/ranking and primary-source coverage; fix the failure modes shown by the new eval before adding adapters. (M)
+- [ ] **Bounded primary-source link traversal (`P3b`)** — follow authoritative links cited by fetched pages within page/SSRF budgets. (M)
+- [ ] **Local corpus & grounded `dr ask`** — ingest local PDFs/Markdown/HTML and answer over stored evidence without new web fetches. (L)
+- [ ] **UX polish with evidence** — report templates/citation styles, structured progress (`--json` NDJSON), and `dr bench`; add async/concurrency only with a measured speedup. (L)
+
+**Exit:** the harder eval actually exercises follow-up passes and shows measured improvement on realistic questions; local `ingest`/`ask` work offline; any concurrency change demonstrates a repeatable speedup with identical evidence/citation invariants.
+
+---
+
+## v0.6 — "Multi-User Queue, Auth & Dashboard Upgrade" (PARKED until user demand)
 
 **Theme:** Remove the single-worker/no-auth ceiling in `dr serve`/`dr ui` so teams can deploy `dr` on a shared box safely.
 
@@ -77,7 +92,7 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 
 ---
 
-## v1.0 — "Enterprise-Ready & Dual-Mode Storage" (3 weeks)
+## v1.0 — "Enterprise-Ready & Dual-Mode Storage" (PARKED until user demand; 3 weeks)
 
 **Theme:** One codebase that runs seamlessly on a laptop (SQLite + LanceDB) OR in an enterprise cluster (Postgres + pgvector + S3 + Redis).
 
@@ -94,8 +109,8 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 ## Sequencing Logic
 
 1. **Correctness and metric validity before feature expansion (`v0.3.1` → `v0.4`)** — Fix confirmed evaluation and claim-quality defects before tuning against the benchmark.
-2. **Research quality before service scale (`v0.4` → `v0.6`)** — Improve evidence acquisition and gap recovery before increasing concurrent workload.
-3. **Isolation before enterprise storage (`v0.6` → `v1.0`)** — Define tenant boundaries and protocol contracts before adding database/blob/queue implementations; keep local mode zero-daemon.
+2. **Research quality before service scale (`v0.4` → `v0.5`)** — Improve evidence acquisition and gap recovery before increasing concurrent workload, and validate with real users before committing to enterprise service scope.
+3. **Isolation before enterprise storage (`v0.6` → `v1.0`, parked)** — Define tenant boundaries and protocol contracts only when user demand justifies enterprise deployment; keep local mode zero-daemon.
 
 ---
 

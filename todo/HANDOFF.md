@@ -1,14 +1,12 @@
 # Handoff — Resume Here
 
-**Stop point:** 2026-12-18, `v0.4.0` committed and tagged locally (`evals/benchmark_runs.json`
-and `evals/holdout_runs.json` updated with measured results), with the v0.4 benchmark and
-holdout scored on frozen commit `3ed6cee` / `run.bench.yaml`. **Not yet pushed or published:**
-no push to GitHub, no PyPI/GHCR release for 0.4.0 yet; `dr-research==0.3.1` remains the latest
-PyPI release. Validation: **343 passed**, 84.98% coverage, ruff clean, mypy clean (48 source
-files), `mkdocs build --strict` clean. **Next phases:** `v0.5` (async/capability-gated
-parallelism, normalized claim matching + realistic labels, `dr ingest`, `dr ask`, report
-templates, `dr bench`) → `v0.6` (multi-run queue, API-key/OIDC auth, RBAC, tenant quotas,
-SSE dashboard) → `v1.0` (Postgres/pgvector/S3/Redis protocols alongside zero-setup local mode).
+**Stop point:** 2026-12-18, `v0.4.0` pushed to `origin/main` and tagged; Release workflow
+succeeded and published `dr-research==0.4.0` to PyPI plus GitHub release `v0.4.0`
+(verified). Active direction is now validation and distribution before new features: get
+5–10 real users, build a harder multi-hop eval that exercises the gap pass, and fix the
+measured retrieval/claim failures. Enterprise `v0.6` and `v1.0` are parked until user
+demand. Validation: **343 passed**, 84.98% coverage, ruff clean, mypy clean (48 source
+files), `mkdocs build --strict` clean.
 **Branch:** `main` · **Remote:** `origin` → `https://github.com/Abhishek-ygr2003/Deepresearch.git`
 **Worktree note:** still check `git status --short` before beginning; see `AGENTS.md`
 for working rules (preserve pre-existing changes, verify audit hypotheses in code).
@@ -490,6 +488,19 @@ with the enterprise storage work.
 - Validation: 343 tests passed, 84.98% coverage, ruff clean, mypy clean (48 files),
   `mkdocs build --strict` clean. Results and docs committed and tagged `v0.4.0` locally;
   not pushed, PyPI remains `0.3.1`.
+
+### 2026-12-18 — v0.4.0 pushed; focus reset to validation and distribution
+
+- Pushed `main` (`532688d`) and tag `v0.4.0` to `origin`; GitHub Release workflow
+  succeeded and published `dr-research==0.4.0` to PyPI and GitHub release `v0.4.0`
+  (verified via PyPI JSON API and `gh release list`).
+- Refocused `todo/README.md`, `todo/08-roadmap.md`, and this handoff after an honest
+  review: the v0.4 gap loop did not execute live, retrieval/claim metrics are still small
+  and weak, and the project had accumulated enterprise planning before demonstrated user
+  pull. Next work is distribution to 5–10 users, a harder multi-hop eval that exercises
+  the gap pass and includes manual report review, fixing measured retrieval/claim
+  failures, and keeping v0.5 small; `v0.6` and `v1.0` are parked until user demand.
+- No code or config changed in this push; tests remain 343 passed at 84.98% coverage.
 
 ---
 
