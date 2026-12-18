@@ -9,11 +9,11 @@ See `02-architecture.md` for service boundaries and `08-roadmap.md` for release 
 
 | Stage | Current implementation | Remaining |
 |---|---|---|
-| P2 search | Queries run concurrently using `concurrency.searches`; results are consumed in query order, keeping candidate insertion deterministic. | Measure latency; backend-specific limits, retry policy, and provider selection. |
-| P3 fetch | Concurrent fetches use `concurrency.fetches`; extraction has size limits and SSRF checks. | Per-domain politeness, `Retry-After`, and optional JS fallback (opt-in). |
-| P4 embeddings | Cross-page batching uses a 6,000-token request budget; embedding cache supports partial hits. | Concurrent embedding requests only for backends that declare support. |
-| P4 claims / P5 verify / P6 synth | Serial today; model calls go through `LLM.chat()` and atomic budget reservations. | Capability-gated concurrency with deterministic IDs and result ordering. |
-| Web runs | `dr serve` currently allows one active run. | Persistent queue and bounded workers; see v0.6 architecture work. |
+| P2 search | Queries run concurrently (`concurrency.searches`); v0.4.0 adds Brave/Tavily/Exa/`composite`, configurable language/region, per-backend interval limit, and 429/503 `Retry-After` retries with deterministic query-order assembly. | Measure phase latency (`dr bench`) and tune per-backend ceilings under load. |
+| P3 fetch | Concurrent fetches (`concurrency.fetches`) with SSRF checks; v0.4.0 adds `fetch.per_domain`, `min_interval_s`, `Retry-After` retries, optional `robots.txt`, and opt-in Playwright JS fallback (`dr-research[browser]`). | Fetch HTTP cache (`ETag`/`Last-Modified`/TTL) and dedicated browser concurrency cap. |
+| P4 embeddings | Cross-page batching uses `digest.embed_token_budget` (default 6,000 tokens); embedding cache supports partial hits. | Concurrent embedding requests only for backends that declare support. |
+| P4 claims / P5 verify / P6 synth | Serial today; chunk/claim/verify limits are now configurable (`digest.*`, `verify.*`, `report.*`); calls go through `LLM.chat()` and atomic budget reservations. | Capability-gated concurrency with deterministic IDs and result ordering. |
+| Web runs | `dr serve` currently allows one active run (`max_workers=1`). | Persistent queue and bounded workers (`server.max_concurrent_runs`); see v0.6 architecture work. |
 
 ## 1. Establish a reproducible performance baseline (M)
 
@@ -28,16 +28,17 @@ See `02-architecture.md` for service boundaries and `08-roadmap.md` for release 
 **Acceptance:** repeated runs with the same fixture/config produce the same evidence and
 report; performance changes include before/after results from the same environment.
 
-## 2. Search and fetch throughput without nondeterminism (M)
+## 2. Search and fetch throughput without nondeterminism (M — Core in v0.4.0)
 
-- [ ] Preserve the current parallel search and ordered result assembly; add provider-specific
-  concurrency/rate limits and bounded retry with backoff for transient 429/5xx/timeouts.
-- [ ] Add per-domain fetch limits and honor `Retry-After`; keep total pages, bytes, and wall
-  time bounded by config.
-- [ ] Make search/fetch failures visible in the coverage report and run events; do not turn
-  failed sources into success-shaped empty results.
-- [ ] Keep JS/browser fetching optional, isolated, and behind the same SSRF/redirect policy
-  as ordinary fetches. Never bypass a CAPTCHA, login, paywall, or bot-wall.
+- [x] Preserve parallel search and ordered result assembly; v0.4.0 adds per-backend rate
+  limiting (`search.min_interval_s`) and bounded 429/503 retries (`Retry-After`).
+- [x] Add per-domain fetch limits (`fetch.per_domain`, `fetch.min_interval_s`) and honor
+  `Retry-After`; keep total pages, bytes, and wall time bounded by config.
+- [x] Make search/fetch failures visible in the coverage report and run events (`coverage.md`).
+- [x] Keep JS/browser fetching optional (`fetch.js_fallback`, `dr-research[browser]`), isolated,
+  and behind the same SSRF/redirect policy as ordinary fetches (no CAPTCHA/paywall bypass).
+- [ ] Add fetch HTTP response cache (`ETag`/`Last-Modified`/TTL) so iterative follow-up
+  passes and restarts avoid re-downloading unchanged pages.
 
 **Acceptance:** fixed candidate input yields deterministic page/rank order; fixture tests
 prove rate limits and retry bounds; SSRF tests cover redirects and browser requests.

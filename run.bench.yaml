@@ -3,12 +3,15 @@ run:
   project: bench
   deliverable: { kind: report, sections: 3, length: short, audience: technical }
 
-# Bench configuration: same model and prompts for every case, small enough to finish
-# on a laptop inside the wall-clock cap. Change one field at a time when comparing.
+# Frozen benchmark configuration (v0.4.0): the same model, prompts, search, and budget
+# apply to every case in evals/benchmark.jsonl and evals/holdout.jsonl. Change one field
+# at a time when comparing; do not tune on the holdout.
+# max_pages is deliberately larger than one pass needs so a single bounded follow-up
+# pass can run while the budget gate still allows new breadth (see gap.* and budget.*).
 budget:
-  wall_clock_min: 10
-  max_pages: 4
-  max_tokens: 150_000
+  wall_clock_min: 15
+  max_pages: 12
+  max_tokens: 200_000
   max_subquestions: 1
   soft_stop_ratio: 0.9
 
@@ -22,18 +25,33 @@ quality:
   min_claim_relevance: 0.65
 
 models:
-  planner:    qwen3:8b
-  extractor:  qwen3:8b
-  writer:     qwen3:8b
-  verifier:   qwen3:8b
-  embedder:   nomic-embed-text:latest
+  planner:    groot-19b-a3b-261023
+  extractor:  groot-19b-a3b-261023
+  writer:     groot-19b-a3b-261023
+  verifier:   groot-19b-a3b-261023
+  embedder:   text-embedding-nomic-embed-text-v1.5
   reranker:   ""
-  base_url:   http://127.0.0.1:11434/v1
-  backend:    ollama
+  base_url:   http://127.0.0.1:1234/v1
+  backend:    lmstudio
   json_schema: false
-  context_window: 32768
+  context_window: 125000
   temperature: 0.2
   request_timeout_s: 300
+
+gap:
+  enabled: true
+  max_passes: 2
+  min_verified_per_subquestion: 1
+  max_queries_per_subquestion: 2
+  max_pages_per_pass: 4
+
+digest:
+  batch_chunks: 8
+  max_chunks_per_page: 8
+
+verify:
+  max_claims_per_call: 32
+  max_chunks_per_call: 12
 
 search:
   backend: auto

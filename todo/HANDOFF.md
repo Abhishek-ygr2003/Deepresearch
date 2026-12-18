@@ -1,13 +1,16 @@
 # Handoff — Resume Here
 
-**Stop point:** 2026-12-16, v0.3.1 shipped (tag `v0.3.1`). The seven v0.3.1 audit
-fixes in `todo/01-release-blockers.md` Part 2 are in, with regression tests; the
-published benchmark nDCG was recalculated on the stored artifacts in the fixed
-evaluator (mean 0.72 — a correction, not an improvement); 306 tests at ~84%
-coverage; ruff/mypy/mkdocs/package-build green, Docker smoke via CI. Optional open
-items: GHCR image, Show HN / r/LocalLLaMA posts, portfolio card count refresh
-(294 → 306) in the `portfolio` project. LinkedIn announcement posted 2026-12-16
-(verified live on the profile activity feed).
+**Stop point:** 2026-12-17, `v0.3.1` published on PyPI (`97afa88` / `70120ee`), and **`v0.4.0`
+research-quality implementation landed in the uncommitted working tree** (`341 passed`,
+ruff clean, mypy clean across 48 source files, live LM Studio validation complete on one
+case). **Not yet done for v0.4.0:**
+maintainer review of the 10 new labels in `evals/benchmark.jsonl` (now 20 cases) +
+live model/search scoring on `benchmark.jsonl` and `evals/holdout.jsonl`, updating
+`docs/benchmarks.md` with real measured results, and committing/tagging `v0.4.0`.
+**Next phases after v0.4.0:** `v0.5` (async/capability-gated parallelism, `dr ingest`,
+`dr ask`, report templates, `dr bench`) → `v0.6` (multi-run queue, API-key/OIDC auth,
+RBAC, tenant quotas, SSE dashboard) → `v1.0` (Postgres/pgvector/S3/Redis protocols
+alongside zero-setup local mode).
 **Branch:** `main` · **Remote:** `origin` → `https://github.com/Abhishek-ygr2003/Deepresearch.git`
 **Worktree note:** still check `git status --short` before beginning; see `AGENTS.md`
 for working rules (preserve pre-existing changes, verify audit hypotheses in code).
@@ -121,14 +124,14 @@ manifest `prompts` + `cache` sections. Quality pass adds `test_recall.py`,
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q --cov=dr --cov-report=term --cov-fail-under=80
-# expected: 306 passed, ~84% coverage in ~29s
+# expected: 341 passed in ~17s (v0.4.0 working tree)
 # (PDF/DOCX/PPTX tests skip if reportlab/python-docx are not installed; CI installs them)
 
 .\.venv\Scripts\python.exe -m ruff check src tests scripts
 # expected: All checks passed!
 
 .\.venv\Scripts\python.exe -m mypy src/dr
-# expected: Success: no issues found in 47 source files
+# expected: Success: no issues found in 48 source files
 
 .\.venv\Scripts\python.exe -m bandit -r src
 # expected: no findings (stale # nosec annotations emit harmless warnings)
@@ -182,16 +185,18 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
    metric only after rerunning the evaluator against existing run artifacts.~~ Done:
    306 tests (~84% coverage); benchmark re-scored on stored artifacts (mean nDCG 0.72).
 
-### v0.4 — research quality
+### v0.4 — research quality (CODE LANDED IN WORKING TREE; PENDING LIVE EVAL & TAG)
 
-3. Implement a bounded per-subquestion gap loop with explicit pass provenance and
-   `BudgetGate` stop conditions; test resume, deduplication, and zero-evidence outcomes.
-4. Improve source ranking/quality and genuine contradiction handling; add domain diversity
-   and diagnostic coverage explanations.
-5. Add configurable search adapters and polite resilient fetching; keep browser rendering
-   opt-in and within the common SSRF policy.
-6. Grow the benchmark and establish a holdout before using aggregate scores as a release
-   claim. The current 10-case 0.20 claim recall is a baseline, not a general estimate.
+3. ~~Implement a bounded per-subquestion gap loop with explicit pass provenance and
+   `BudgetGate` stop conditions; test resume, deduplication, and zero-evidence outcomes.~~ Done (`p5b_gaps.py`, `test_gap_loop.py`).
+4. ~~Improve source ranking/quality and genuine contradiction handling; add domain diversity
+   and diagnostic coverage explanations.~~ Done (`domain_tiers.yaml`, `deprioritize_patterns`, attributed conflict prose).
+5. ~~Add configurable search adapters and polite resilient fetching; keep browser rendering
+   opt-in and within the common SSRF policy.~~ Done (`brave`/`tavily`/`exa`/`composite`, `FetchCfg`, `dr-research[browser]`).
+6. **Remaining to ship v0.4.0:** maintainer review of the 10 new labels in `evals/benchmark.jsonl`
+   (20 cases total) + `evals/holdout.jsonl` (5 cases), run live model/search scoring, publish
+   measured numbers in `docs/benchmarks.md`, then commit & tag `v0.4.0`. (Baseline remains the
+   10-case v0.3.x 0.20 claim recall until measured.)
 
 ### v0.5 — local workflow and measured performance
 
@@ -214,8 +219,9 @@ CI (`./.github/workflows/ci.yml`) installs `".[test,dev,exports]"` and runs full
 12. Document migrations, backups, retention, observability, and deployment operations;
     make enterprise claims only after the deployment and isolation tests pass.
 
-**Immediate next action:** v0.4 item 3 (bounded per-subquestion gap loop), confirming
-each design point against current code first (see `AGENTS.md` rule 3). Do not start
+**Immediate next action:** run the expanded v0.4 benchmark and holdout on a live model
+endpoint (after a maintainer reviews the 10 new benchmark labels), update
+`docs/benchmarks.md` only with measured results, then publish v0.4.0. Do not start
 with the enterprise storage work.
 
 ---
@@ -388,6 +394,71 @@ with the enterprise storage work.
 - LinkedIn profile gotcha for future sessions: the center column scrolls
   inside `main#workspace`, not the window, and sections below Activity mount
   lazily — scroll that container to reveal them.
+
+---
+
+### 2026-12-17 — v0.4 research-quality implementation
+
+- Implemented all v0.4 roadmap code items: bounded gap-filling pass loop with
+  subquestion/pass provenance (`p5b_gaps.py`, schema v3, planner/gaps prompt, resume,
+  query dedup, budget/pass/page stops, zero-evidence gap explanation); Brave/Tavily/Exa
+  and composite search backends with language/region, rate limit and Retry-After retry;
+  packaged configurable domain tiers plus anti-SEO content-farm tier penalty; resilient
+  fetch with Retry-After retries, per-domain limiter, optional robots.txt and opt-in
+  Playwright JS fallback under SSRF checks; tunable digest/verify/report knobs;
+  contradiction-aware attributed synthesis; expanded benchmark to 20 cases and added a
+  disjoint 5-case holdout.
+- Updated config reference, prompts docs, architecture/evaluation docs, CHANGELOG, and
+  prompts tests (planner.gaps added). Version set to 0.4.0.
+- Validation: 330 tests passed, 83.93% coverage (≥80 gate), ruff clean, mypy clean (48
+  files), `mkdocs build --strict` run in this pass. No live model/search run was done, so
+  no v0.4 aggregate metric is claimed; the published table remains the ten-case v0.3.x
+  baseline. The 10 new benchmark labels still need maintainer review, and the holdout
+  must only be scored for final reporting.
+
+### 2026-12-17 — `todo/` plan sync & dual-mode enterprise architecture alignment
+
+- Audited current v0.4.0 working tree (`330 passed`, `ruff` + `mypy` 48 files clean) and
+  reconciled `todo/README.md`, `02-architecture.md`, `03..06`, `08-roadmap.md`,
+  `MODULES.md`, and `HANDOFF.md` so no shipped v0.3.1 or working-tree v0.4.0 item reads
+  as unstarted.
+- Added explicit `M16` (multi-run queue, API-key/OIDC auth, RBAC, tenant quotas, SSE UI)
+  and `M17` (`StoreProtocol`/`VectorStoreProtocol`/`BlobStoreProtocol`/`QueueProtocol` for
+  Postgres + pgvector + S3 + `dr worker` while preserving zero-daemon local mode) to
+  `MODULES.md` and `08-roadmap.md`.
+- Verified `330 passed in 16.82s`, `ruff check src tests scripts` clean, `mypy src/dr` clean
+  (48 files), and `mkdocs build --strict` clean after plan edits.
+
+### 2026-12-17 — v0.4 live LM Studio validation, schema ordering fix, source-selection coverage
+
+- Fixed a live blocker found with LM Studio/Groot: when `models.json_schema: false` (or the
+  HTTP 400 schema fallback fired), the schema instruction was appended as a trailing
+  `system` message after the user message, and Groot's chat template rejected it with
+  "System message must be at the beginning" (HTTP 400). `with_schema_instruction()` in
+  `src/dr/providers/types.py` now merges the instruction into the leading system message
+  (or adds one at the start) and is used by both `LLM.chat()` and `OpenAIBackend.chat()`.
+- Added `source_selection` events in P2 and a `## Source selection` section in
+  `coverage.md` + `run_manifest.json` (tier counts, filtered-above-tier, blocklist drops,
+  configured deny/allow/pattern lists) so ranking decisions are explicit.
+- Added tests: schema-instruction placement (`test_providers.py`, `test_model_server.py`),
+  Playwright route/redirect SSRF checks, the `coverage.md` source-selection section, and
+  mixed transient search/fetch failures across pass boundaries (`test_v04_features.py`,
+  `test_gap_loop.py`). Gates: **341 passed**, ruff clean, mypy clean (48 files),
+  `mkdocs build --strict` clean.
+- Raised LM Studio config: reloaded `groot-19b-a3b-261023` in LM Studio at 125,184 context;
+  `run.yaml` and `run.small.yaml` now set `models.context_window: 125000`,
+  `digest.batch_chunks: 8`, `verify.max_claims_per_call: 32`, `verify.max_chunks_per_call: 12`.
+- Live validation (temp data dir, not repo `data/`): before the fix, extraction failed 28/28
+  chunks with HTTP 400 and the run produced 0 claims. After the fix at 32K context/2-chunk
+  batches the run hit the 12-min wall clock in P4 (39 claims reported; resume finished with
+  39 verified claims). With 125K context + larger batches, fresh run
+  `r-20261217-202442-773e` finished in ~6.2 min (`p4` 256s, `p5` 79s, `p6` 24s) with
+  36 verified claims, 1 section, 34 citations. `dr evaluate` on
+  `iea-ev-sales-2024`: source recall 1.0, P@5 0.33, MRR 1.0, nDCG 1.0, claim recall 0.5,
+  quote integrity 1.0. This is a single-case validation, not a published v0.4 aggregate.
+- Still open for v0.4 release: maintainer review of the 10 new labels, full 20-case
+  benchmark + 5-case holdout scoring on one frozen config/commit, update
+  `docs/benchmarks.md` with measured results, then commit/tag `v0.4.0`.
 
 ---
 

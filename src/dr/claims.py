@@ -103,12 +103,13 @@ def _existing_keys(store, project: str) -> set[str]:
     return {key_of(r["subject"], r["predicate"], r["object"]) for r in rows}
 
 
-def _batches(chunks: list[dict[str, Any]], usable_tokens: int):
+def _batches(chunks: list[dict[str, Any]], usable_tokens: int,
+             batch_chunks: int = BATCH_CHUNKS):
     batch: list[dict[str, Any]] = []
     total = 0
     for chunk in chunks:
         size = est_tokens(chunk["text"])
-        if batch and (total + size > usable_tokens or len(batch) >= BATCH_CHUNKS):
+        if batch and (total + size > usable_tokens or len(batch) >= batch_chunks):
             yield batch
             batch, total = [], 0
         batch.append(chunk)
@@ -131,41 +132,42 @@ def _prompt(page: dict[str, Any], chunks: list[dict[str, Any]]) -> str:
 
 
 def _rank_chunk_ids(ctx: Ctx, page_id: int, chunks: list[dict[str, Any]],
-                    query_vectors: list[list[float]]) -> tuple[set[int], bool]:
-    if len(chunks) <= MAX_CHUNKS_PER_PAGE:
+                    query_vectors: list[list[float]],
+                    max_chunks: int = MAX_CHUNKS_PER_PAGE) -> tuple[set[int], bool]:
+    if len(chunks) <= max_chunks:
         return {int(chunk["id"]) for chunk in chunks}, False
     if not query_vectors:
-        return {int(chunk["id"]) for chunk in chunks[:MAX_CHUNKS_PER_PAGE]}, True
+        return {int(chunk["id"]) for chunk in chunks[:max_chunks]}, True
 
     distances: dict[int, float] = {}
     try:
         for vector in query_vectors:
             for hit in ctx.vstore.search(
-                vector, k=MAX_CHUNKS_PER_PAGE, where=f"page_id = {page_id}"
+                vector, k=max_chunks, where=f"page_id = {page_id}"
             ):
                 chunk_id = int(hit["id"])
                 distance = float(hit.get("_distance", 1.0))
                 distances[chunk_id] = min(distance, distances.get(chunk_id, 1.0))
     except VStoreError as exc:
         ctx.log(f"  chunk relevance ranking failed for page {page_id}: {exc}")
-        return {int(chunk["id"]) for chunk in chunks[:MAX_CHUNKS_PER_PAGE]}, True
+        return {int(chunk["id"]) for chunk in chunks[:max_chunks]}, True
 
     ranked = sorted(
         (chunk for chunk in chunks if int(chunk["id"]) in distances),
         key=lambda chunk: (distances[int(chunk["id"])], int(chunk["idx"])),
     )
-    ranking_fallback = len(ranked) < MAX_CHUNKS_PER_PAGE
-    selected = ranked[:MAX_CHUNKS_PER_PAGE]
-    if len(selected) < MAX_CHUNKS_PER_PAGE:
+    ranking_fallback = len(ranked) < max_chunks
+    selected = ranked[:max_chunks]
+    if len(selected) < max_chunks:
         selected_ids = {int(chunk["id"]) for chunk in selected}
         selected.extend(
             chunk for chunk in chunks
             if int(chunk["id"]) not in selected_ids
         )
-        selected = selected[:MAX_CHUNKS_PER_PAGE]
+        selected = selected[:max_chunks]
     if not ranked:
         ctx.log(f"  no indexed chunks for page {page_id}; using the first "
-                f"{MAX_CHUNKS_PER_PAGE} chunks")
+                f"{max_chunks} chunks")
         return {int(chunk["id"]) for chunk in selected}, True
     return {int(chunk["id"]) for chunk in selected}, ranking_fallback
 
@@ -186,12 +188,18 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
     if max_pages:
         pages = pages[:max_pages]
 
+    digest = getattr(ctx.cfg, "digest", None)
+    batch_chunks = int(getattr(digest, "batch_chunks", BATCH_CHUNKS))
+    max_chunks_per_page = int(getattr(digest, "max_chunks_per_page", MAX_CHUNKS_PER_PAGE))
+    max_claims_per_chunk = int(getattr(digest, "max_claims_per_chunk", MAX_CLAIMS_PER_CHUNK))
+    max_quote_words = int(getattr(digest, "max_quote_words", MAX_QUOTE_WORDS))
     stats = {"pages": 0, "proposed": 0, "accepted": 0, "quote_rejected": 0,
              "empty_rejected": 0, "duplicates": 0, "truncated": 0, "failed_chunks": 0,
              "skipped_chunks": 0, "ranking_fallback_pages": 0,
-             "batch_chunks": BATCH_CHUNKS,
-             "max_claims_per_chunk": MAX_CLAIMS_PER_CHUNK,
-             "max_quote_words": MAX_QUOTE_WORDS}
+             "batch_chunks": batch_chunks,
+             "max_claims_per_chunk": max_claims_per_chunk,
+             "max_quote_words": max_quote_words,
+             "max_chunks_per_page": max_chunks_per_page}
     if not pages:
         return stats
 
@@ -205,9 +213,9 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
     store.conn.execute(
         "INSERT INTO notes (run_id, ts, kind, body) VALUES (?,?,?,?)",
         (ctx.run_id, store.now(), "claims_profile", json.dumps({
-            "batch_chunks": BATCH_CHUNKS,
-            "max_claims_per_chunk": MAX_CLAIMS_PER_CHUNK,
-            "max_quote_words": MAX_QUOTE_WORDS,
+            "batch_chunks": batch_chunks,
+            "max_claims_per_chunk": max_claims_per_chunk,
+            "max_quote_words": max_quote_words,
             "prior_claims": int(prior_claims),
             "prior_complete_chunks": int(prior_complete_chunks),
         })),
@@ -215,7 +223,7 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
     store.conn.commit()
 
     query_vectors: list[list[float]] = []
-    if any(len(store.chunks_for_page(page["id"])) > MAX_CHUNKS_PER_PAGE for page in pages):
+    if any(len(store.chunks_for_page(page["id"])) > max_chunks_per_page for page in pages):
         subquestions = store.subquestions(ctx.run_id)
         queries = [item["question"] for item in subquestions] or [ctx.cfg.run.question]
         try:
@@ -240,7 +248,18 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
         if not pending:
             continue
         selected_ids, ranking_fallback = _rank_chunk_ids(
-            ctx, page["id"], all_chunks, query_vectors
+            ctx, page["id"], all_chunks, query_vectors, max_chunks=max_chunks_per_page
+        )
+        link = store.conn.execute(
+            "SELECT rps.subquestion_id, rps.pass_no FROM run_page_subquestions rps"
+            " LEFT JOIN subquestions s ON s.id = rps.subquestion_id"
+            " WHERE rps.run_id = ? AND rps.page_id = ?"
+            " ORDER BY s.ordinal, rps.subquestion_id LIMIT 1",
+            (ctx.run_id, page["id"]),
+        ).fetchone()
+        claim_subquestion = int(link["subquestion_id"]) if link else None
+        claim_pass = int(link["pass_no"]) if link else int(
+            (getattr(ctx, "run", None) or {}).get("pass_no") or 1
         )
         if ranking_fallback:
             stats["ranking_fallback_pages"] += 1
@@ -261,7 +280,7 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
         before = stats["accepted"]
 
         system = resolve_prompt(ctx.cfg, "extractor", "claims", SYSTEM)
-        queue = [list(b) for b in _batches(chunks, usable)]
+        queue = [list(b) for b in _batches(chunks, usable, batch_chunks)]
         while queue:
             batch = queue.pop(0)
             # output budget cannot eat into the prompt we just sent
@@ -312,7 +331,7 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
                 if idx < 0 or idx >= len(batch):
                     stats["empty_rejected"] += 1
                     continue
-                if per_chunk.get(idx, 0) >= MAX_CLAIMS_PER_CHUNK:
+                if per_chunk.get(idx, 0) >= max_claims_per_chunk:
                     stats["empty_rejected"] += 1
                     continue
 
@@ -323,7 +342,7 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
                 if not (subject and predicate and obj and quote):
                     stats["empty_rejected"] += 1
                     continue
-                if len(quote.split()) > MAX_QUOTE_WORDS:
+                if len(quote.split()) > max_quote_words:
                     stats["empty_rejected"] += 1
                     continue
 
@@ -339,11 +358,13 @@ def extract_for_project(ctx: Ctx, *, max_pages: int | None = None) -> dict[str, 
 
                 store.conn.execute(
                     "INSERT INTO claims (project, run_id, subject, predicate, object, quote, kind,"
-                    " confidence, source_page, source_chunk, evidence_id, status, contested, created_at)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    " confidence, source_page, source_chunk, evidence_id, status, contested,"
+                    " subquestion_id, pass_no, created_at)"
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (project, ctx.run_id, subject, predicate, obj, quote,
                      "fact", claim_confidence(page.get("tier")), page["id"], chunk["id"],
-                     f"EV-{evidence:05d}", "reported", 0, store.now()),
+                     f"EV-{evidence:05d}", "reported", 0, claim_subquestion, claim_pass,
+                     store.now()),
                 )
                 evidence += 1
                 seen.add(key)

@@ -25,12 +25,20 @@ authoritative publications) ships with the repo, and [Benchmarks](benchmarks.md)
 publishes the metrics from real runs with the exact command, hardware, config,
 and known failure modes. Only runs that were actually executed are reported.
 
+v0.4 expands `evals/benchmark.jsonl` to 20 cases and adds a separate five-case
+`evals/holdout.jsonl`. All labels were maintainer-reviewed against the cited
+authoritative publications on 2026-12-18 (with label corrections where the
+original draft claim was imprecise). Live scoring on one frozen commit/config is
+pending; do not use new aggregate scores as a release claim until both sets are
+scored and published.
+
 ## Running on your own questions
 
 1. Write cases in the template's JSONL schema, one per research question.
 2. Run `dr research` for each question, recording the `run_id`.
 3. Run `dr evaluate` against your reviewed cases.
-4. Compare results only with the same hardware, model IDs, and config.
+4. Compare results only with the same hardware, model IDs, and config; score the
+   holdout separately and do not tune against it.
 
 Caching (`cache.enabled: true`) stores identical chat/embedding results per
 project database. Use `dr research --no-cache` or `cache.enabled: false` for a

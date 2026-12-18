@@ -24,6 +24,8 @@ REASON_LABELS = {
     "unsupported-type": "unsupported content type",
     "pdf-error": "PDF could not be read",
     "soft-block": "soft block (bot wall, may work later)",
+    "robots-disallowed": "disallowed by robots.txt",
+    "js-fallback": "JS fallback failed or unavailable",
     "too-large:pdf": "PDF too large (over the PDF cap)",
     "too-large": "response too large",
     "network": "network error",
@@ -71,9 +73,20 @@ def write_outputs(ctx: Ctx, status: str, error: str | None = None) -> dict[str, 
     per_sq: dict[int, dict[str, int]] = {}
     for row in ctx.store.conn.execute(
         "SELECT subquestion_id, COUNT(*) AS q, COALESCE(SUM(n_results),0) AS r"
-        " FROM queries WHERE run_id = ? GROUP BY subquestion_id", (ctx.run_id,)
+        " FROM queries WHERE run_id = ? AND status = 'done' GROUP BY subquestion_id",
+        (ctx.run_id,),
     ).fetchall():
         per_sq[int(row["subquestion_id"] or 0)] = {"queries": int(row["q"]), "results": int(row["r"])}
+    gap_cfg = getattr(ctx.cfg, "gap", None)
+    min_verified = int(getattr(gap_cfg, "min_verified_per_subquestion", 1))
+    from ..phases.p5b_gaps import coverage_snapshot
+    coverage_rows = coverage_snapshot(ctx.store, ctx.run_id, ctx.cfg.run.project, min_verified)
+    passes = [dict(row) for row in ctx.store.conn.execute(
+        "SELECT pass_no, COUNT(*) AS queries, COALESCE(SUM(n_results),0) AS results"
+        " FROM queries WHERE run_id = ? AND status = 'done' GROUP BY pass_no ORDER BY pass_no",
+        (ctx.run_id,),
+    ).fetchall()]
+    current_pass = int((ctx.store.run(ctx.run_id) or {}).get("pass_no") or 1)
 
     fetched = pages.get("fetched", [])
     duplicates = pages.get("duplicate", [])
@@ -96,12 +109,26 @@ def write_outputs(ctx: Ctx, status: str, error: str | None = None) -> dict[str, 
     lines.append("")
     lines.append("## Subquestions")
     lines.append("")
-    lines.append("| # | Subquestion | Queries | Results |")
-    lines.append("|---|---|---|---|")
+    lines.append("| # | Subquestion | Queries | Results | Verified claims | Status |")
+    lines.append("|---|---|---|---|---|---|")
+    coverage_by_id = {row["id"]: row for row in coverage_rows}
     for i, sq in enumerate(subquestions, 1):
         stats = per_sq.get(sq["id"], {"queries": 0, "results": 0})
-        lines.append(f"| {i} | {sq['question']} | {stats['queries']} | {stats['results']} |")
+        cov = coverage_by_id.get(int(sq["id"]), {"verified_claims": 0, "resolved": False})
+        cov_status = "covered" if cov["resolved"] else "coverage gap"
+        lines.append(
+            f"| {i} | {sq['question']} | {stats['queries']} | {stats['results']} | "
+            f"{cov['verified_claims']} | {cov_status} |"
+        )
     lines.append("")
+    lines.append(f"Research passes run: {current_pass}.")
+    lines.append("")
+    if passes:
+        lines.append("| Pass | Queries | Results |")
+        lines.append("|---|---|---|")
+        for item in passes:
+            lines.append(f"| {item['pass_no']} | {item['queries']} | {item['results']} |")
+        lines.append("")
     lines.append("## Corpus")
     lines.append("")
     lines.append("| Metric | Value |")
@@ -117,6 +144,55 @@ def write_outputs(ctx: Ctx, status: str, error: str | None = None) -> dict[str, 
     lines.append(f"| characters ingested | {total_chars:,} |")
     if fetched:
         lines.append(f"| mean chars/page | {total_chars // max(len(fetched), 1):,} |")
+    lines.append("")
+    selection_events: list[dict[str, Any]] = []
+    for event in ctx.store.conn.execute(
+        "SELECT attributes_json FROM run_events WHERE run_id = ?"
+        " AND kind = 'source_selection' ORDER BY id",
+        (ctx.run_id,),
+    ).fetchall():
+        try:
+            selection_events.append(json.loads(event["attributes_json"] or "{}"))
+        except json.JSONDecodeError:
+            continue
+    tier_rows = ctx.store.conn.execute(
+        "SELECT p.tier AS tier, COUNT(*) AS n FROM run_pages rp"
+        " JOIN pages p ON p.id = rp.page_id WHERE rp.run_id = ?"
+        " GROUP BY p.tier ORDER BY p.tier",
+        (ctx.run_id,),
+    ).fetchall()
+    filtered_tier = sum(int(item.get("filtered_by_tier") or 0) for item in selection_events)
+    filtered_domain = sum(int(item.get("filtered_by_domain") or 0) for item in selection_events)
+    max_tier = int(getattr(ctx.cfg.quality, "max_source_tier", 3))
+    lines.append("## Source selection")
+    lines.append("")
+    lines.append(
+        f"Sources are ranked by domain tier (1 primary, 2 reputable, 3 general, "
+        f"4 UGC/content farm). Candidates above `quality.max_source_tier = {max_tier}` "
+        "are filtered before fetching; nothing is dropped without a recorded reason."
+    )
+    lines.append("")
+    if tier_rows:
+        lines.append("| Tier | Pages linked to this run |")
+        lines.append("|---|---|")
+        for row in tier_rows:
+            lines.append(f"| {row['tier']} | {row['n']} |")
+        lines.append("")
+    lines.append(f"- filtered above tier cap: {filtered_tier}")
+    lines.append(f"- filtered by domain blocklist: {filtered_domain}")
+    deny = list(getattr(ctx.cfg.quality, "domain_deny", []) or [])
+    allow = list(getattr(ctx.cfg.quality, "domain_allow", []) or [])
+    patterns = list(getattr(ctx.cfg.quality, "deprioritize_patterns", []) or [])
+    if deny:
+        lines.append(f"- `quality.domain_deny`: {', '.join(deny)}")
+    if allow:
+        lines.append(f"- `quality.domain_allow`: {', '.join(allow)}")
+    if patterns:
+        lines.append(f"- custom `quality.deprioritize_patterns`: {', '.join(patterns)}")
+    elif selection_events:
+        lines.append("- `quality.deprioritize_patterns`: packaged default list")
+    if any(item.get("cap_reached") for item in selection_events):
+        lines.append("- candidate cap was reached; further results were skipped")
     lines.append("")
     lines.append("## Claims and claim graph")
     lines.append("")
@@ -221,6 +297,15 @@ def write_outputs(ctx: Ctx, status: str, error: str | None = None) -> dict[str, 
         "graph": graph_info,
         "extraction": extraction,
         "report": report_info,
+        "passes": passes,
+        "source_selection": {
+            "max_source_tier": max_tier,
+            "filtered_by_tier": filtered_tier,
+            "filtered_by_domain": filtered_domain,
+            "tier_counts": {str(row["tier"]): int(row["n"]) for row in tier_rows},
+            "passes": selection_events,
+        },
+        "gap_coverage": coverage_rows,
         "counts": {
             "subquestions": len(subquestions),
             "candidates": len(candidates),

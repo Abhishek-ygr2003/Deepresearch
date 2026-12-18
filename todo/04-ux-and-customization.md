@@ -8,14 +8,15 @@ usable without extra infrastructure. Release order is in `08-roadmap.md`.
 
 - [x] `dr init`, `dr doctor`, `dr models`, `dr export`, `dr migrate`, `dr prompts`, and
   `dr serve` exist; `dr research --no-cache` is supported.
-- [x] `dr init` offers backend presets and writes a config; the wizard experience and
-  generated profile/preset model need further polish.
-- [x] Config schema is strict, generated reference is checked for drift, and prompt
-  overrides plus prompt hashes are supported.
+- [x] Neutral `local-model` defaults (`v0.3.1`) and configurable `gap.*`, `fetch.*`,
+  `digest.*`, `verify.*`, `report.*`, `search.language/region/backends`, and
+  `quality.domain_*`/`deprioritize_patterns` (`v0.4.0`) are wired and validated.
+- [x] Config schema is strict, generated reference (`docs/config.md`) is checked for drift,
+  and prompt overrides (`planner/gaps.md` included) plus prompt hashes are supported.
 - [x] Web UI shows run status, report, claims, graph, exports, and events; API-only mode
-  and completion webhooks are available.
-- [ ] Live progress, richer comparison/claim browsing, configurable research controls,
-  multi-run queue, authentication, and tenant-aware administration remain.
+  and SSRF-checked completion webhooks (`webhooks.allow_private: false`) are available.
+- [ ] `dr init` interactive wizard, reusable `presets/*.yaml`, live `--json` NDJSON progress,
+  `dr ask` / `dr ingest` / `dr diff`, multi-run queue, authentication, and tenant admin remain.
 
 ## 1. First-run and troubleshooting workflow (M)
 
@@ -31,16 +32,20 @@ usable without extra infrastructure. Release order is in `08-roadmap.md`.
 **Acceptance:** clean config examples validate; tests assert actionable messages for the
 common setup failures and ensure no credentials appear in output.
 
-## 2. User-facing research controls (M)
+## 2. User-facing research controls (M — Mostly Done in v0.4.0)
 
-- [ ] Expose the research-loop controls (`max_passes`, pass strategy, per-pass limits,
-  stop thresholds) with conservative defaults and clear cost/budget implications.
-- [ ] Expose source-quality policy (allow/deny domains, source tiers, recency/language)
-  without encouraging users to treat domain tier as proof of truth.
-- [ ] Add named quick/balanced/deep profiles only when each maps to documented, tested
-  settings; allow profile overrides with normal validation.
-- [ ] Keep prompt selection/version visible and record the effective prompt hashes in the
-  run manifest (already supported for existing prompts).
+- [x] Expose the research-loop controls (`gap.enabled`, `gap.max_passes`,
+  `gap.min_verified_per_subquestion`, `gap.max_queries_per_subquestion`,
+  `gap.max_pages_per_pass`) with conservative defaults and `BudgetGate` stop bounds.
+- [x] Expose source-quality policy (`quality.domain_allow`, `quality.domain_deny`,
+  `quality.domain_tiers`, `quality.deprioritize_patterns`) and configurable search
+  `language`/`region` without treating domain tier as proof of truth.
+- [x] Expose extraction/verification/synthesis tuning (`digest.*`, `verify.*`, `report.reasoning_effort`)
+  and `fetch.*` politeness/JS fallback controls in `Config`.
+- [ ] Add named `presets/*.yaml` (`quick`, `balanced`, `deep`, `legal`, `market`) usable via
+  `dr research --preset` with normal validation.
+- [x] Keep prompt selection/version visible and record the effective prompt hashes in the
+  run manifest (already supported for all prompts including `planner/gaps.md`).
 
 **Acceptance:** generated config docs match the schema; profile tests cover precedence,
 invalid settings, and backward-compatible config loading.

@@ -20,14 +20,15 @@ SEMANTIC_DUP = 0.95
 
 
 def _batch_entries(
-    entries: list[tuple[int, int, str]],
+    entries: list[tuple[int, int, str]], token_budget: int | None = None,
 ) -> Iterator[list[tuple[int, int, str]]]:
     """Group chunk entries from one or more pages under the embed token budget."""
+    budget = EMBED_TOKEN_BUDGET if token_budget is None else int(token_budget)
     batch: list[tuple[int, int, str]] = []
     total = 0
     for entry in entries:
         size = est_tokens(entry[2])
-        if batch and total + size > EMBED_TOKEN_BUDGET:
+        if batch and total + size > budget:
             yield batch
             batch, total = [], 0
         batch.append(entry)
@@ -39,6 +40,11 @@ def _batch_entries(
 def run(ctx: Ctx) -> None:
     cfg = ctx.cfg
     store = ctx.store
+    digest = getattr(cfg, "digest", None)
+    chunk_tokens = int(getattr(digest, "chunk_tokens", 700))
+    chunk_overlap = int(getattr(digest, "chunk_overlap", 80))
+    semantic_dup = float(getattr(digest, "semantic_dup", SEMANTIC_DUP))
+    embed_budget = int(getattr(digest, "embed_token_budget", EMBED_TOKEN_BUDGET))
     pages = [p for p in store.run_pages(ctx.run_id).get("fetched", []) if p.get("sha")]
 
     prepared: list[tuple[dict, list[str]]] = []
@@ -49,7 +55,7 @@ def run(ctx: Ctx) -> None:
         if not text:
             ctx.log(f"  no clean text for {page['url']}")
             continue
-        pieces = chunk_text(text, tokens=700, overlap=80)
+        pieces = chunk_text(text, tokens=chunk_tokens, overlap=chunk_overlap)
         if pieces:
             prepared.append((page, pieces))
 
@@ -59,7 +65,7 @@ def run(ctx: Ctx) -> None:
         for piece_index, piece in enumerate(pieces):
             entries.append((page_index, piece_index, piece))
     vectors: dict[tuple[int, int], list[float]] = {}
-    for batch in _batch_entries(entries):
+    for batch in _batch_entries(entries, embed_budget):
         try:
             batch_vectors = ctx.llm.embed([piece for _, _, piece in batch])
         except LLMError as exc:
@@ -88,7 +94,7 @@ def run(ctx: Ctx) -> None:
             if vector is None:
                 continue
             similarity, hit = ctx.vstore.max_similarity(vector, k=3)
-            if (hit is not None and similarity >= SEMANTIC_DUP
+            if (hit is not None and similarity >= semantic_dup
                     and int(hit.get("page_id", -1)) != page["id"]):
                 total_dups += 1
                 ctx.log(f"  semantic dup {similarity:.3f}: {piece[:60]!r}")

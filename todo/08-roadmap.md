@@ -18,32 +18,33 @@ entry, benchmark numbers from `evals/benchmark.jsonl`, and passing CI.
 
 ---
 
-## v0.3.1 — "Zero Rough Edges & Hardcoded Cleanup" (3–4 days)
+## v0.3.1 — "Zero Rough Edges & Hardcoded Cleanup" (SHIPPED 2026-12-16)
 
-**Theme:** Fix every concrete bug, stale string, connection leak, and hardcoded assumption found in code audit before adding new complexity.
+**Status:** Complete & published to PyPI (`dr-research==0.3.1`, commit `97afa88`).
 
-- [ ] Fix `src/dr/phases/p1_plan.py:49`: remove hardcoded `["India", "official", "data"]` in `_area_queries()`; derive neutral query terms from the brief/question. (S)
-- [ ] Fix `src/dr/doctor.py` (`120,127,134`) and `src/dr/cli.py` (`443,331,546`): replace `"deepresearch"` with `"dr-research"` and remove misleading `"install uvicorn"` hint. (S)
-- [ ] Fix `src/dr/cli.py`: wrap all `Store(...)` instances in `try/finally: store.close()`; honor `--to` in `cmd_promote`; resolve `paths.data_dir` from `run.yaml` consistently. (S)
-- [ ] Fix `src/dr/web.py`: use `__version__` instead of `"0.3.0"`; rename `/api/health` `"lm_studio"` field to `"endpoint"` (keep alias for backward compat); add SSRF guard to `notify_webhooks()`. (S)
-- [ ] Fix `src/dr/evaluate.py:108-126`: cap `nDCG` ≤ 1.0 (deduplicate domain hits or compute ideal DCG over matching hits). (S)
-- [ ] Fix `src/dr/claims.py` + `src/dr/clean/triples.py`: stop assigning constant `0.6` confidence (compute score from source tier + quote match + verifier verdict); strip articles on `object` in `mark_contested` and skip same-domain near-identical paraphrases. (M)
-- [ ] Externalize `ModelsCfg` defaults (remove developer-specific `groot-19b` / `swift-1.5` defaults or make `dr init` / clear error prompt on unconfigured models). (S)
+- [x] Fix `src/dr/phases/p1_plan.py`: neutral `_area_queries()` without hardcoded `"India"`.
+- [x] Fix `src/dr/doctor.py` and `src/dr/cli.py`: replace `"deepresearch"` with `"dr-research"` and clean missing-model hints.
+- [x] Fix `src/dr/cli.py`: close every `Store(...)` via `contextlib.closing`, honor `--to` in `cmd_promote`, fall back to `paths.data_dir` from `run.yaml`.
+- [x] Fix `src/dr/web.py`: use `__version__`, add `endpoint` health key (with `lm_studio` alias), reuse fetch SSRF guard in `notify_webhooks()` (`webhooks.allow_private: false`).
+- [x] Fix `src/dr/evaluate.py`: bound `nDCG ≤ 1.0`; recalculated stored baseline (`0.81 → 0.72` mean nDCG).
+- [x] Fix `src/dr/claims.py` + `src/dr/clean/triples.py`: tier- and verifier-derived confidence; normalized `mark_contested()` ignoring article/same-page duplicates.
+- [x] Replace developer-specific model defaults in `src/dr/config.py` with neutral `local-model` placeholders + preflight checks.
 
-**Exit:** no confirmed CLI connection leaks; evaluator metrics stay in `[0, 1]`; regressions cover query fallback, confidence/contested normalization, webhooks, and defaults; all relevant CI checks pass. Do not use a raw test-count increase as an exit criterion.
+**Exit:** Shipped (`306 passed`, ~84.3% coverage, CI 7/7 jobs green, PyPI `0.3.1` verified).
 
 ---
 
-## v0.4 — "Competitive Research Quality" (2 weeks)
+## v0.4 — "Competitive Research Quality" (CODE LANDED IN WORKING TREE; PENDING LIVE EVAL & RELEASE)
 
 **Theme:** Close the biggest gap vs. ChatGPT/Gemini/Perplexity and `open_deep_research`: turn `dr` from a 1-pass scraper into an **iterative, multi-hop research engine** with clean sources.
 
-- [ ] **Iterative Gap-Filling Loop (`P2b`/`P5b`)** — After P4/P5, compute per-subquestion coverage (verified claims count + relevance). For any subquestion below threshold (and within budget), planner generates targeted follow-up queries (`pass_no = 2..max_passes`) and runs incremental find→fetch→digest→verify. (L)
-- [ ] **Pluggable Search Backends** — `SearchBackend` protocol in `src/dr/tools/search.py`: add Brave Search API, Tavily, and Exa alongside SearXNG & DDG; remove hardcoded `"en"`/`"us-en"` (drive from `search.language`/`region`); per-backend rate-limiting & 429 retry. (M)
-- [ ] **Configurable Domain Authority & Anti-SEO Scoring** — Move `_PRIMARY`/`_REPUTABLE`/`_UGC` out of `clean/canon.py` into data/config (`quality.domain_tiers`, `quality.domain_allow`); penalize or down-rank known SEO content farms (e.g., programmatic market-research spam) unless explicitly allowed. (M)
-- [ ] **Resilient Fetch + Optional JS Fallback** — Respect `Retry-After`, add `fetch.per_domain` rate limiter, optional `fetch.robots`, and optional `dr[browser]` Playwright fallback when `soft-block:http-403` or `"enable javascript"` is detected. (L)
-- [ ] **Expose Tunable Extraction/Chunking/Synthesis Knobs** — Move `700/80` chunk size, `MAX_CHUNKS_PER_PAGE`, `SEMANTIC_DUP`, `MAX_CLAIMS_PER_CHUNK`, `reasoning_effort` out of module constants into `Config`. (M)
-- [ ] **Contradiction-Aware Synthesis** — Update writer prompts & `p6_synth.py` so conflicting verified numbers across distinct domains are explicitly compared/attributed in prose instead of juxtaposed blindly. (M)
+- [x] **Iterative Gap-Filling Loop (`P2b`/`P5b`)** — `p5b_gaps.py` computes per-subquestion verified coverage; unresolved subquestions get targeted planner follow-up queries (`planner/gaps.md`) with heuristic fallback and bounded incremental find→fetch→digest→verify passes. Persists `pass_no`/subquestion provenance, deduplicates prior queries, stops on `gap.max_passes`/page/query/budget-gate limits, resumes safely, and reports zero-evidence gaps without manufacturing claims. (Tests: `test_gap_loop.py`.) (L)
+- [x] **Pluggable Search Backends** — Brave, Tavily, and Exa adapters alongside SearXNG and DDG in `src/dr/tools/search.py`; `search.backend: composite` merges/deduplicates by canonical URL; `search.language`/`region` replace hardcoded values; per-backend interval limiter and 429/503 `Retry-After` retry. (M)
+- [x] **Configurable Domain Authority & Anti-SEO Scoring** — Tier lists moved to packaged `src/dr/data/domain_tiers.yaml`; overrides via `quality.domain_tiers`, `quality.domain_allow`, `quality.deprioritize_patterns`; default SEO/content-farm patterns get tier 4 unless allowed. (M)
+- [x] **Resilient Fetch + Optional JS Fallback** — Transient retries with `Retry-After`, per-domain concurrency/interval limiter, optional `fetch.robots`, and opt-in `dr-research[browser]` Playwright fallback for soft-blocked or JS-required pages under the same SSRF checks (no CAPTCHA/paywall bypass). (L)
+- [x] **Expose Tunable Extraction/Chunking/Synthesis Knobs** — Chunk size/overlap, semantic-dedup threshold, embed batch budget, extraction batch/chunk/claim/quote limits, verifier batch limits, and `report.reasoning_effort` moved into `digest.*`, `verify.*`, `report.*` config sections. (M)
+- [x] **Contradiction-Aware Synthesis** — Writer prompt requires explicit comparison/attribution of conflicting values; code adds attributed, cited conflict prose for verified disagreements across distinct domains and reports coverage gaps. (M)
+- [ ] **Benchmark Review, Live Scoring & Release** — Maintainer review of the 10 new labels in `evals/benchmark.jsonl` (now 20 cases) + 5-case `evals/holdout.jsonl`, run live model/search evaluation on a frozen commit/config, update `docs/benchmarks.md`, then commit and tag `v0.4.0`. (S/M)
 
 **Exit:** corrected metrics are reproducible against the v0.3.0 baseline; the 10-case diagnostic set shows improvement without quote-integrity regression, and an independently reviewed holdout shows no material regression. A zero-verified-claim result is acceptable when the evidence is genuinely insufficient; the report must explain the gap rather than manufacture claims. Treat **0.50 claim recall** as a stretch target on the diagnostic set, not a guarantee or general quality claim.
 
@@ -105,7 +106,7 @@ case, and nDCG currently has a normalization defect; repair the evaluator and es
 reviewed holdout before using any target as a release gate. Never suppress a legitimate
 zero-evidence outcome to satisfy a metric.
 
-| Metric | v0.3.0 (Actual) | v0.4 (Diagnostic-set goal) | v0.6 (Service) | v1.0 (Reviewed-set goal) |
+| Metric | v0.3.0 / v0.3.1 (Actual) | v0.4 (Pending live eval) | v0.6 (Service) | v1.0 (Reviewed-set goal) |
 |---|---|---|---|---|
 | Source Recall | 0.80 | Improve without reducing quality | Preserve | ≥ 0.90 target |
 | **Claim Recall** | **0.20** | **≥ 0.50 stretch target** | Preserve | **≥ 0.65 stretch target** (30+ reviewed cases + holdout) |

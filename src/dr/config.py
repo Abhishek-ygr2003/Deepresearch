@@ -88,6 +88,35 @@ class QualityCfg(StrictModel):
         default_factory=list,
         description="Domains to skip entirely, for example ['pinterest.com'].",
     )
+    domain_allow: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Domains exempt from the SEO/content-farm penalty, for example "
+            "['precedenceresearch.com']."
+        ),
+    )
+    domain_tiers: dict[str, int] = Field(
+        default_factory=dict,
+        description=(
+            "Per-domain source tier overrides (1 primary .. 4 UGC), matched on the domain "
+            "or a subdomain, for example {'example.org': 2}."
+        ),
+    )
+    deprioritize_patterns: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Hostname fragments treated as SEO/content farms (tier 4) unless allowed. "
+            "Empty uses the packaged default list."
+        ),
+    )
+
+    @field_validator("domain_tiers")
+    @classmethod
+    def _valid_domain_tiers(cls, value: dict[str, int]) -> dict[str, int]:
+        for domain, tier in value.items():
+            if not str(domain).strip() or int(tier) not in (1, 2, 3, 4):
+                raise ValueError("quality.domain_tiers values must be 1, 2, 3, or 4")
+        return value
 
 
 MODEL_ROLES = ("planner", "extractor", "writer", "verifier", "embedder", "reranker")
@@ -247,7 +276,17 @@ class ModelsCfg(StrictModel):
 
 class SearchCfg(StrictModel):
     backend: str = Field(
-        "auto", description="Search backend: auto, searxng, or ddg."
+        "auto",
+        description=(
+            "Search backend: auto, searxng, ddg, brave, tavily, exa, or composite."
+        ),
+    )
+    backends: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Backends queried in order when search.backend is 'composite'; results are "
+            "merged and deduplicated by canonical URL. Empty means ['searxng', 'ddg']."
+        ),
     )
     searxng_url: str = Field(
         "http://127.0.0.1:8080", description="Base URL of a SearXNG instance."
@@ -256,6 +295,30 @@ class SearchCfg(StrictModel):
         8, ge=1, le=50, description="Results requested per query."
     )
     timeout_s: float = Field(20, gt=0, description="Search request timeout in seconds.")
+    language: str = Field("en", description="Search language code passed to backends.")
+    region: str = Field(
+        "us-en", description="DuckDuckGo region code (for example us-en or de-de)."
+    )
+    min_interval_s: float = Field(
+        0.0,
+        ge=0.0,
+        description="Minimum seconds between requests to the same search backend.",
+    )
+    max_retries: int = Field(
+        2, ge=0, le=5, description="Retries for HTTP 429/503 search responses."
+    )
+    retry_after_cap_s: float = Field(
+        30.0, gt=0, description="Maximum seconds to sleep for a Retry-After header."
+    )
+    brave_api_key_env: str = Field(
+        "BRAVE_API_KEY", description="Environment variable holding the Brave Search API key."
+    )
+    tavily_api_key_env: str = Field(
+        "TAVILY_API_KEY", description="Environment variable holding the Tavily API key."
+    )
+    exa_api_key_env: str = Field(
+        "EXA_API_KEY", description="Environment variable holding the Exa API key."
+    )
 
     @field_validator("searxng_url")
     @classmethod
@@ -286,6 +349,88 @@ class CacheCfg(StrictModel):
             "Reuse identical chat responses and embeddings from the project SQLite cache. "
             "Disable for a clean benchmark run."
         ),
+    )
+
+
+class FetchCfg(StrictModel):
+    per_domain: int = Field(
+        2, ge=1, le=16, description="Maximum concurrent fetches to one domain."
+    )
+    min_interval_s: float = Field(
+        0.0, ge=0.0, description="Minimum seconds between fetches to one domain."
+    )
+    max_retries: int = Field(
+        2, ge=0, le=5, description="Retries for transient HTTP statuses (429/5xx)."
+    )
+    retry_after_cap_s: float = Field(
+        30.0, gt=0, description="Maximum seconds to obey a Retry-After header."
+    )
+    robots: bool = Field(
+        False, description="Check robots.txt before fetching a page (off by default)."
+    )
+    js_fallback: bool = Field(
+        False,
+        description=(
+            "Opt-in Playwright fallback for soft-blocked or JS-required pages. Requires "
+            "the optional dr-research[browser] extra; never bypasses CAPTCHAs or paywalls."
+        ),
+    )
+
+
+class GapCfg(StrictModel):
+    enabled: bool = Field(
+        True, description="Run bounded follow-up passes when subquestions lack verified claims."
+    )
+    max_passes: int = Field(
+        2, ge=1, le=5, description="Maximum find/fetch/digest/verify passes per run."
+    )
+    min_verified_per_subquestion: int = Field(
+        1, ge=1, description="Verified claims needed before a subquestion counts as covered."
+    )
+    max_queries_per_subquestion: int = Field(
+        2, ge=1, le=5, description="Maximum follow-up queries generated per subquestion."
+    )
+    max_pages_per_pass: int = Field(
+        10, ge=1, description="Maximum pages ingested in each follow-up pass."
+    )
+
+
+class DigestCfg(StrictModel):
+    chunk_tokens: int = Field(700, ge=50, description="Target chunk size in tokens.")
+    chunk_overlap: int = Field(80, ge=0, description="Chunk overlap in tokens.")
+    semantic_dup: float = Field(
+        0.95, ge=0.5, le=1.0, description="Cosine similarity at or above which a chunk is dropped as a duplicate."
+    )
+    embed_token_budget: int = Field(
+        6000, ge=100, description="Maximum tokens per embedding request batch."
+    )
+    batch_chunks: int = Field(
+        2, ge=1, le=20, description="Chunks sent per claim-extraction request."
+    )
+    max_chunks_per_page: int = Field(
+        8, ge=1, le=100, description="Relevance-ranked chunks extracted per page."
+    )
+    max_claims_per_chunk: int = Field(
+        5, ge=1, le=50, description="Maximum accepted claims per chunk."
+    )
+    max_quote_words: int = Field(
+        20, ge=5, le=100, description="Maximum words allowed in a claim quote."
+    )
+
+
+class VerifyCfg(StrictModel):
+    max_claims_per_call: int = Field(
+        16, ge=1, le=100, description="Claims sent per verifier request."
+    )
+    max_chunks_per_call: int = Field(
+        4, ge=1, le=20, description="Distinct source chunks sent per verifier request."
+    )
+
+
+class ReportCfg(StrictModel):
+    reasoning_effort: str = Field(
+        "none",
+        description="reasoning_effort passed to the writer model (empty omits the field).",
     )
 
 
@@ -331,6 +476,11 @@ class Config(StrictModel):
     budget: BudgetCfg = Field(default_factory=BudgetCfg)
     concurrency: ConcurrencyCfg = Field(default_factory=ConcurrencyCfg)
     quality: QualityCfg = Field(default_factory=QualityCfg)
+    fetch: FetchCfg = Field(default_factory=FetchCfg)
+    gap: GapCfg = Field(default_factory=GapCfg)
+    digest: DigestCfg = Field(default_factory=DigestCfg)
+    verify: VerifyCfg = Field(default_factory=VerifyCfg)
+    report: ReportCfg = Field(default_factory=ReportCfg)
     models: ModelsCfg = Field(default_factory=ModelsCfg)
     search: SearchCfg = Field(default_factory=SearchCfg)
     prompts: PromptsCfg = Field(default_factory=PromptsCfg)

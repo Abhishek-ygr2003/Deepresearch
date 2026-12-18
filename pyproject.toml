@@ -1,6 +1,6 @@
 [project]
 name = "dr-research"
-version = "0.3.1"
+version = "0.4.0"
 description = "Local deep-research engine driven by LM Studio, Ollama, or any OpenAI-compatible model"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -60,6 +60,7 @@ telemetry = [
     "opentelemetry-exporter-otlp-proto-http>=1.28",
 ]
 exports = ["reportlab>=4", "python-docx>=1.1", "python-pptx>=1"]
+browser = ["playwright>=1.45"]
 all = [
     "sentence-transformers>=3",
     "opentelemetry-api>=1.28",
@@ -87,7 +88,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-dr = ["py.typed", "web/*.html", "web/*.css", "web/*.js", "prompts/*/*.md"]
+dr = ["py.typed", "web/*.html", "web/*.css", "web/*.js", "prompts/*/*.md", "data/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

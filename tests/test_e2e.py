@@ -51,7 +51,7 @@ class FixtureSearch:
 
 
 def _fake_fetch_and_store(url: str, paths, *, timeout: float = 20.0,
-                          save: bool = True):
+                          save: bool = True, fetch_cfg=None, limiter=None):
     started = time.perf_counter()
     name = Path(urlsplit(url).path).name
     target = SITE / name
@@ -219,6 +219,7 @@ def _configure(server, monkeypatch):
     cfg.budget.max_subquestions = 4
     cfg.quality.min_extract_chars = 200
     cfg.quality.min_claim_relevance = 0.0
+    cfg.gap.max_passes = 1
     cfg.search.results_per_query = len(FIXTURE_URLS)
     cfg.concurrency.fetches = 2
     cfg.concurrency.searches = 2
@@ -317,7 +318,7 @@ def test_golden_pipeline_produces_cited_verified_report_and_resumes(tmp_path, mo
             )
         assert "sk-golden-secret-do-not-leak" not in run["config_json"]
         assert set(manifest["prompts"]) == {
-            "planner.plan", "extractor.claims", "verifier.verify",
+            "planner.plan", "planner.gaps", "extractor.claims", "verifier.verify",
             "writer.section", "writer.continue",
         }
         assert manifest["prompts"]["extractor.claims"]["source"] == "package"

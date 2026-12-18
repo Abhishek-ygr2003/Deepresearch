@@ -54,6 +54,28 @@ def test_run_page_rank_keeps_best_observed_rank(tmp_path):
         store.close()
 
 
+def test_run_page_state_survives_known_relink_and_records_fetch_pass(tmp_path):
+    store = Store(tmp_path / "test.sqlite")
+    try:
+        run_id = store.new_run("project", "question", {})
+        page_id, _ = store.upsert_page(
+            "project", "https://example.com/a", "https://example.com/a", "example.com", 2
+        )
+
+        store.link_run_page(run_id, page_id, "candidate", rank=4, pass_no=1)
+        store.link_run_page(run_id, page_id, "fetched", pass_no=2)
+        store.link_run_page(run_id, page_id, "known", rank=1, pass_no=3)
+
+        fetched = store.run_pages(run_id)["fetched"]
+        assert len(fetched) == 1
+        assert fetched[0]["id"] == page_id
+        assert fetched[0]["pass_no"] == 2
+        assert fetched[0]["rank"] == 1
+        assert store.pages_ingested(run_id) == 1
+    finally:
+        store.close()
+
+
 def test_legacy_chunk_claim_progress_is_backfilled(tmp_path):
     db_path = tmp_path / "legacy.sqlite"
     conn = sqlite3.connect(db_path)

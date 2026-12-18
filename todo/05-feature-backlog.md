@@ -6,19 +6,24 @@ This is the feature inventory, not a second release schedule. Work in release or
 
 ## Must have before claiming competitive research quality
 
-- [ ] **Iterative gap filling** — link planned subquestions to evidence/claims, identify
-  unresolved parts after verification, and run bounded follow-up searches while budget
-  remains. Never loop on a subquestion already adequately covered.
-- [ ] **Source quality and diversity** — configurable source tiers and domain policy,
-  primary-source preference, content-farm suppression, and visible explanations for
-  ranking/exclusion. A domain reputation score is a heuristic, not evidence truth.
-- [ ] **Claim normalization and contradiction handling** — normalize superficial article,
-  punctuation, number/unit, and entity variants; flag genuine conflicts with source
-  attribution and avoid claiming consensus from duplicate pages.
-- [ ] **Robust retrieval and extraction** — search adapters, region/language controls,
-  bounded retries, polite per-domain fetching, and opt-in JS rendering under SSRF controls.
-- [ ] **Evaluation quality gate** — grow beyond the 10-case diagnostic benchmark, protect a
-  holdout set, human-review labels, and publish controlled results and failure analysis.
+- [x] **Iterative gap filling (`v0.4.0`)** — `p5b_gaps.py` links planned subquestions to
+  verified claims (`subquestion_id`, `run_page_subquestions`), identifies unresolved parts,
+  and runs bounded follow-up searches while `BudgetGate` permits. Never loops on covered
+  subquestions. *(Needs live benchmark scoring in `docs/benchmarks.md`.)*
+- [x] **Source quality and diversity (`v0.4.0`)** — configurable source tiers
+  (`src/dr/data/domain_tiers.yaml`), `quality.domain_allow/deny/tiers`, content-farm
+  suppression (`deprioritize_patterns`), and coverage explanations.
+- [x] **Claim normalization and contradiction handling (`v0.3.1` + `v0.4.0`)** — article/same-page
+  variant normalization in `mark_contested`, tier-weighted confidence, and attributed
+  contradiction-aware synthesis across distinct source domains.
+- [x] **Robust retrieval and extraction (`v0.4.0`)** — Brave/Tavily/Exa/`composite`
+  search adapters, region/language controls, `Retry-After` retries, per-domain fetching,
+  and opt-in Playwright JS rendering (`dr-research[browser]`) under SSRF controls.
+- [~] **Evaluation quality gate** — nDCG `<= 1.0` fixed in `v0.3.1`; `benchmark.jsonl`
+  expanded to 20 cases + 5-case `holdout.jsonl` in `v0.4.0`. *Remaining:* human review of
+  the 10 new labels and live model-backed scoring before claiming improvement.
+- [ ] **1-hop primary-source link following (`v0.5`)** — follow explicit authoritative
+  PDF/primary-source citations inside high-value fetched articles within page budgets.
 
 ## Must have for a useful local research appliance
 

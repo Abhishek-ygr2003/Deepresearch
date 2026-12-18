@@ -4,77 +4,74 @@ The goal is not a high test count: it is repeatable evidence that each report is
 budget-bounded, safe, and useful. Keep unit/integration tests deterministic and model-free;
 use separately controlled model-backed runs for research-quality measurements.
 
-## Current baseline
+## Current baseline (v0.4.0 working tree)
 
-- [x] 294 tests and approximately 82.7% coverage were recorded for the v0.3.0 release;
-  CI gates at least 80% coverage, Ruff, mypy, packaging, docs, and Docker smoke checks.
+- [x] **341 passed** (>80% coverage) in the v0.4.0 working tree (up from 294 / 82.7% at v0.3.0
+  and 306 / 84.3% at v0.3.1); CI gates ≥ 80% coverage, Ruff, mypy (48 source files),
+  packaging, strict docs, and Docker smoke checks.
 - [x] A fake OpenAI-compatible model server and a local-site golden pipeline test exist.
-- [x] A human-reviewed 10-case benchmark is published in `docs/benchmarks.md`.
-- [ ] The benchmark currently reports mean claim recall 0.20; two cases have zero verified
-  claims. Its small size is diagnostic, not sufficient to claim competitive performance.
-- [ ] The published evaluator has an nDCG > 1.0 defect in cases with multiple matching
-  pages from one expected domain; correct it before using nDCG as a release gate.
+- [x] Evaluator nDCG > 1.0 defect was fixed in v0.3.1 (mean nDCG recalculated on stored
+  artifacts: 0.81 → 0.72); 10-case reviewed baseline is published in `docs/benchmarks.md`.
+- [x] Scripted gap-loop, resume/dedup/budget-stop/zero-evidence, source-quality,
+  search-adapter, fetch-politeness, and contradiction tests landed in `test_gap_loop.py`
+  and `test_v04_features.py` (v0.4.0).
+- [ ] `benchmark.jsonl` (now 20 cases, 10 new pending maintainer review) and 5-case
+  `holdout.jsonl` have not yet been scored against a live model/search endpoint on v0.4.0.
 
-## 1. Iterative research-loop tests (M/L)
+## 1. Iterative research-loop tests (M/L — Scripted Core Done in v0.4.0)
 
-- [ ] Extend the scripted fake model/search fixtures to represent: missed first query,
-  useful first-pass evidence, no verified claims, duplicate follow-up pages, transient
-  search/fetch failure, and exhausted budget.
-- [ ] Assert only unresolved subquestions are reformulated, the pass limit is honored, and
-  the loop stops before spending beyond the soft/hard budget.
-- [ ] Assert query/pass provenance, claim-to-subquestion linkage, and resume behavior are
-  deterministic and persisted.
-- [ ] Assert the final report remains usable when every follow-up fails or no claim passes
-  verification.
-
-**Acceptance:** fixed scripted inputs yield identical evidence order/manifests across
-replays; tests prove no extra model/search call after stop conditions.
+- [x] Extended scripted fake model/search fixtures (`tests/test_gap_loop.py`) for missed first
+  query, useful first-pass evidence, zero verified claims, duplicate follow-up queries,
+  and exhausted budget/pass caps.
+- [x] Asserts only unresolved subquestions are reformulated, pass/query/page limits are
+  honored, query/pass/subquestion provenance persists (`schema v3`), resume stays
+  deterministic, and zero-evidence runs explain gaps without fabricating claims.
+- [x] Add fixture coverage for mixed transient search/fetch failures across pass boundaries
+  (`test_gap_loop.py`) and Playwright JS-fallback route/redirect SSRF checks
+  (`test_v04_features.py`).
 
 ## 2. Research-quality evaluation (M, continuous)
 
-- [ ] Fix metric definitions and boundary cases first (including nDCG normalization and
-  zero-verified-claim handling); add unit/property tests for 0..1 bounds.
-- [ ] Expand the reviewed set to at least 30 cases spanning domains, source types, dates,
-  and query difficulty; maintain a separate holdout set that is not used to tune prompts.
+- [x] Fixed nDCG normalization (`v0.3.1`, bounded `[0, 1]`) and expanded dataset to 20 cases
+  plus a separate 5-case `evals/holdout.jsonl` (`v0.4.0`).
+- [ ] Maintainer-review the 10 candidate cases in `evals/benchmark.jsonl`, then grow the
+  reviewed set to 30+ cases spanning domains, source types, dates, and query difficulty.
 - [ ] Label multiple atomic claims where possible and record authoritative source URLs,
   publication dates, expected domains, and reviewer notes.
 - [ ] Add source diversity/quality, claim precision/recall, verification coverage, quote
   integrity, contradiction handling, and cost/latency reporting. Publish metric definitions.
 - [ ] Run comparisons with fixed configs, cache policy, model versions, hardware, and
   search backend; report per-case failures and uncertainty, not only the mean.
-- [ ] Treat the 0.50 claim-recall roadmap target as a threshold on the current diagnostic
-  set, not proof of broad superiority. Require holdout performance and no material
-  regression in quote integrity before describing the product as competitive.
+- [ ] Treat the 0.50 claim-recall roadmap target as a threshold on the diagnostic set, not
+  proof of broad superiority. Require holdout performance and no material regression in
+  quote integrity before describing the product as competitive.
 
 **Acceptance:** checked-in benchmark results are reproducible and human-reviewed; no
 quality claim relies on an unlabelled or model-self-graded score.
 
-## 3. Source and claim-quality regression cases (M)
+## 3. Source and claim-quality regression cases (M — Core in v0.3.1 / v0.4.0)
 
-- [ ] Add fixtures for SEO/template content, primary-source reports, duplicated syndication,
-  low-quality search snippets, and conflicting numeric estimates.
-- [ ] Test that source ranking explains its decision and does not let a curated blocklist
-  silently hide otherwise relevant evidence.
-- [ ] Test normalization of articles, punctuation, units, dates, aliases, and near-duplicate
-  claims; do not mark trivial wording differences as contested.
+- [x] Added fixtures for SEO/template content suppression, primary-source tiers, conflicting
+  numeric estimates across distinct domains, and article/same-page contested normalization
+  (`test_v04_features.py`, `test_claims.py`).
+- [x] Test that source ranking explains its decision in `coverage.md` and does not let a
+  curated blocklist silently hide otherwise relevant evidence (`source_selection` event,
+  `test_v04_features.py`).
+- [ ] Test normalization of units, dates, and entity aliases before graphing (`src/dr/graph.py`).
 - [ ] Require distinct evidence provenance before declaring independent corroboration.
-- [ ] Test report synthesis keeps genuine disagreements attributed to sources and never
-  upgrades a disputed/rejected claim to supported.
-
-**Acceptance:** fixtures cover false-positive and false-negative contradiction cases, and
-the report's claims/citations remain traceable to stored evidence.
 
 ## 4. Security and tenant-isolation tests (M/L)
 
-- [ ] SSRF: loopback, private/metadata IPv4 and IPv6, alternate IP encodings, DNS rebinding,
-  redirects, and browser-navigation/subresource requests.
-- [ ] Webhooks use the same egress policy; prove blocked destinations are rejected before
-  connection attempts.
-- [ ] Test size/time limits, archive/PDF decompression bounds, prompt-injection content,
-  secret redaction, path traversal, and malformed config.
-- [ ] For multi-user mode, test every API operation for unauthenticated access, role
+- [x] SSRF: loopback, private/metadata IPv4 and IPv6, alternate IP encodings, DNS rebinding,
+  redirects (`tests/test_security.py`), and webhook SSRF (`webhooks.allow_private: false`,
+  `tests/test_serve.py`).
+- [ ] Cover Playwright JS-fallback navigation/subresource requests under the unified SSRF
+  egress policy (`services/ssrf.py`).
+- [x] Size/time limits, archive/PDF decompression bounds, prompt-injection content,
+  secret redaction, path traversal, and malformed config (`tests/test_security.py`).
+- [ ] For multi-user mode (v0.6), test every API operation for unauthenticated access, role
   enforcement, tenant isolation, quota enforcement, key revocation, and worker recovery.
-- [ ] Include a test that insecure remote binding fails closed by default.
+- [ ] Include a test that insecure remote binding (`0.0.0.0` without auth) fails closed by default.
 
 **Acceptance:** security regressions are deterministic in CI with no external network; no
 cross-tenant read/write is possible through API, queue, storage, or artifacts.

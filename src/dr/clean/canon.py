@@ -1,9 +1,14 @@
-"""URL canonicalization for stage-1 dedup."""
+"""URL canonicalization for stage-1 dedup and configurable source tiers."""
 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+
+import yaml
 
 TRACKING = {
     "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
@@ -13,6 +18,15 @@ TRACKING = {
 
 AMP_SUFFIXES = ("/amp", "/amp/", ".amp", ".amp.html")
 DEFAULT_PORTS = {"http": "80", "https": "443"}
+
+TIERS_FILE = Path(__file__).resolve().parent.parent / "data" / "domain_tiers.yaml"
+
+
+@lru_cache(maxsize=1)
+def default_tiers() -> dict[str, list[str]]:
+    data = yaml.safe_load(TIERS_FILE.read_text(encoding="utf-8")) or {}
+    keys = ("primary_suffixes", "reputable", "general", "ugc", "deprioritize_patterns")
+    return {key: [str(item).lower() for item in (data.get(key) or [])] for key in keys}
 
 
 def unwrap_redirect(url: str) -> str:
@@ -67,41 +81,77 @@ def domain_of(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
-_PRIMARY = (".gov", ".mil", ".int", ".edu", ".ac.uk")
-_REPUTABLE = (
-    "reuters.com", "apnews.com", "bbc.co.uk", "bbc.com", "ft.com", "wsj.com",
-    "bloomberg.com", "nature.com", "science.org", "ieee.org", "acm.org",
-    "sciencedirect.com", "springer.com", "arxiv.org", "nih.gov", "who.int",
-    "economist.com", "nytimes.com", "washingtonpost.com", "theguardian.com",
-    "technologyreview.com", "arstechnica.com", "statista.com", "oecd.org", "iea.org",
-)
-_GENERAL = ("wikipedia.org", "medium.com", "substack.com", "forbes.com", "cnbc.com",
-            "techcrunch.com", "wired.com", "theverge.com")
-_UGC = ("reddit.com", "quora.com", "stackexchange.com", "stackoverflow.com", "x.com",
-        "twitter.com", "facebook.com", "youtube.com", "tiktok.com", "medium.com/@",
-        "linkedin.com", "pinterest.com", "blogspot.com", "wordpress.com")
+def _matches(host: str, entries: list[str]) -> bool:
+    for entry in entries:
+        name = (entry or "").strip().lower().lstrip(".")
+        if not name:
+            continue
+        if entry.startswith("."):
+            if host.endswith(entry.lower()):
+                return True
+        elif host == name or host.endswith("." + name):
+            return True
+    return False
 
 
-def tier_of(url: str) -> int:
+def _quality_lists(quality: Any) -> tuple[list[str], list[str], list[str], dict[str, int]]:
+    defaults = default_tiers()
+    allow = list(getattr(quality, "domain_allow", None) or [])
+    patterns = list(getattr(quality, "deprioritize_patterns", None) or [])
+    if not patterns:
+        patterns = defaults["deprioritize_patterns"]
+    overrides = dict(getattr(quality, "domain_tiers", None) or {})
+    return allow, patterns, defaults["reputable"], overrides
+
+
+
+def is_deprioritized(url: str, quality: Any = None) -> bool:
+    """True when the host looks like an SEO/content farm and is not explicitly allowed."""
+    host = domain_of(url)
+    if not host:
+        return False
+    allow, patterns, _reputable, _overrides = _quality_lists(quality)
+    if _matches(host, allow):
+        return False
+    return any(pattern in host for pattern in patterns if pattern)
+
+
+def tier_of(url: str, quality: Any = None) -> int:
     """1 primary · 2 reputable · 3 general · 4 UGC (see quality.max_source_tier)."""
     host = domain_of(url)
     if not host:
         return 3
-    if host.endswith(_PRIMARY):
+    defaults = default_tiers()
+    allow, patterns, _reputable, overrides = _quality_lists(quality)
+    for domain, tier in overrides.items():
+        if _matches(host, [str(domain)]):
+            try:
+                return int(tier)
+            except (TypeError, ValueError):
+                continue
+    if _matches(host, defaults["primary_suffixes"]):
         return 1
-    if any(host == d or host.endswith("." + d) for d in _REPUTABLE):
+    if _matches(host, defaults["reputable"]):
         return 1 if host.endswith((".gov", ".edu")) else 2
-    if any(host == d or host.endswith("." + d) for d in _UGC):
+    if _matches(host, defaults["ugc"]):
         return 4
-    if any(host == d or host.endswith("." + d) for d in _GENERAL):
+    if _matches(host, defaults["general"]):
         return 3
+    if not _matches(host, allow) and any(pattern in host for pattern in patterns if pattern):
+        return 4
     return 3
 
 
 _PAYWALL = re.compile(
     r"(subscribe to (continue|read)|sign in to (continue|read)|access denied|"
     r"this content is for subscribers|enable javascript to continue)", re.I)
+_JS_REQUIRED = re.compile(r"(enable javascript|javascript is (disabled|required)|"
+                          r"turn on javascript)", re.I)
 
 
 def looks_blocked(text: str) -> bool:
     return bool(text) and len(text) < 600 and bool(_PAYWALL.search(text))
+
+
+def looks_js_required(text: str) -> bool:
+    return bool(text) and len(text) < 600 and bool(_JS_REQUIRED.search(text))

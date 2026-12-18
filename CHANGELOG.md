@@ -6,6 +6,69 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
+### Added
+
+- **Bounded iterative gap-filling loop** (`src/dr/phases/p5b_gaps.py`, pipeline pass
+  loop, schema v3): per-subquestion verified-claim coverage is computed deterministically;
+  unresolved subquestions trigger targeted follow-up queries through the planner model
+  (`planner/gaps.md`) with heuristic fallback; one bounded find/fetch/digest/verify pass
+  runs while `gap.max_passes`, `gap.max_queries_per_subquestion`, `gap.max_pages_per_pass`,
+  page budget, and `BudgetGate.level() == 0` permit it. Follow-up queries are deduplicated
+  against every prior query and persisted with `pass_no`; pages, claims, and queries carry
+  pass/subquestion provenance; resume continues from the stored phase and pass without
+  repeating completed phases. Reports and coverage explain unresolved subquestion gaps
+  and never manufacture claims for zero-evidence runs.
+- **Pluggable search backends** (`search.backend`: `auto`, `searxng`, `ddg`, `brave`,
+  `tavily`, `exa`, `composite`): Brave/Tavily/Exa adapters read API keys from configurable
+  environment variables, `composite` merges and deduplicates by canonical URL, language
+  and region are configurable, and HTTP 429/503 responses retry with `Retry-After` and a
+  per-backend minimum interval.
+- **Configurable source tiers and anti-SEO scoring** (`src/dr/data/domain_tiers.yaml`,
+  `quality.domain_tiers`, `quality.domain_allow`, `quality.deprioritize_patterns`): tier
+  lists moved out of code; default content-farm patterns are tier 4 unless allowed.
+- **Resilient fetching** (`fetch.*`): `Retry-After`/transient retries, per-domain
+  concurrency and interval limiter, optional `robots.txt` check, and opt-in Playwright
+  JS fallback (`dr-research[browser]`) for soft-blocked or JS-required pages under the
+  same SSRF checks; CAPTCHAs and paywalls are never bypassed.
+- **Tunable knobs** (`digest.*`, `verify.*`, `report.reasoning_effort`): chunk size and
+  overlap, semantic-dedup threshold, embed batch budget, extraction batch/chunk/claim/
+  quote limits, verifier batch limits, and writer reasoning effort moved into `Config`.
+- **Contradiction-aware synthesis**: conflicting verified values from distinct source
+  domains are stated with attribution and citations in the report prose, the writer
+  prompt requires explicit comparison, and `coverage.md`/`run_manifest.json` record
+  per-pass and per-subquestion coverage.
+- **Benchmark and holdout**: `evals/benchmark.jsonl` expanded to 20 cases and
+  `evals/holdout.jsonl` established with 5 disjoint cases. All 15 new labels were
+  maintainer-reviewed against the cited authoritative publications on 2026-12-18 and
+  corrected where wording or figures were imprecise (including electricity demand,
+  renewables, population peak, air pollution, plastic waste, OECD tax, rabies, measles,
+  and oil demand). Live scoring on one frozen commit/config is pending; no new aggregate
+  metric is claimed yet.
+
+### Changed
+
+- SQLite schema version 3 adds query `pass_no`/`status`, run-page `pass_no`, claims
+  `subquestion_id`/`pass_no`, and the `run_page_subquestions` linkage table; legacy DBs
+  migrate idempotently through `Store`/`dr migrate`.
+- Version bumped to 0.4.0.
+- Example LM Studio configs (`run.yaml`, `run.small.yaml`) target a 125K-context Groot load
+  with larger extraction/verification batches (`digest.batch_chunks: 8`,
+  `verify.max_claims_per_call: 32`, `verify.max_chunks_per_call: 12`).
+
+### Fixed
+
+- JSON-schema instructions for backends with `json_schema: false` (and the 400 schema
+  retry path) are now merged into the leading system message instead of appended after
+  the user message. Chat templates that require the system message at the start (for
+  example Groot in LM Studio: "System message must be at the beginning") no longer reject
+  planning, extraction, and verification requests with HTTP 400.
+- `coverage.md` and `run_manifest.json` now record source-tier filtering decisions
+  (`source_selection` event: tier counts, candidates filtered above
+  `quality.max_source_tier`, domain-blocklist drops, and configured deny/allow lists) so
+  ranking does not silently hide evidence.
+
 ## [0.3.1] - 2026-12-16
 
 ### Fixed

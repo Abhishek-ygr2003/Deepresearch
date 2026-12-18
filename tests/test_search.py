@@ -136,6 +136,20 @@ def test_search_falls_back_to_ddg_when_searxng_is_empty(monkeypatch):
     assert [item.url for item in search.search("q")] == ["https://example.com/x"]
 
 
+def test_search_falls_back_to_ddg_when_searxng_transport_fails(monkeypatch):
+    search = Search(_cfg(backend="searxng"))
+
+    def fail(self, query, n):
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(Search, "_searxng", fail)
+    monkeypatch.setattr(
+        Search, "_ddg", lambda self, query, n: [SimpleNamespace(url="https://example.com/y")]
+    )
+
+    assert [item.url for item in search.search("q")] == ["https://example.com/y"]
+
+
 def test_backend_selection_and_searxng_probe(monkeypatch):
     assert Search(_cfg(backend="ddg")).backend() == "ddg"
     assert Search(_cfg(backend="searxng")).backend() == "searxng"

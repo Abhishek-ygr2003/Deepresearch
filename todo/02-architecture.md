@@ -8,97 +8,32 @@ The v0.3.0 foundation (`P0–P6` state machine, atomic `BudgetGate`, SQLite ledg
 
 ---
 
-## Part 1 — What Landed in v0.3.0 (Done)
+## Part 1 — What Landed in v0.3.x & v0.4.0
 
 - [x] **Provider Abstraction (`src/dr/providers/`)**: `ChatBackend` protocol, `Capabilities`, `OpenAIBackend`, presets (`openai`, `lmstudio`, `ollama`, `vllm`, `openrouter`), per-role `role_overrides`, error key scrubbing, schema-400 fallback.
 - [x] **SQLite Thread Safety (`src/dr/store.py`)**: per-thread `threading.local()` connections, `PRAGMA busy_timeout=5000`, `WAL`, explicit `BEGIN IMMEDIATE` transactions.
 - [x] **Atomic Budget Reservations (`src/dr/budget.py`)**: `budget_reservations` table checked atomically before dispatch and released in `finally`.
-- [x] **SQLite Caches & Schema Migrations (`src/dr/store.py`)**: `llm_cache` + `embedding_cache` with partial-hit embedding batches; `PRAGMA user_version = 2` + `dr migrate`.
+- [x] **SQLite Caches & Schema Migrations (`src/dr/store.py`)**: `llm_cache` + `embedding_cache` with partial-hit embedding batches; `PRAGMA user_version = 3` (`v0.4` pass/subquestion provenance) + `dr migrate`.
+- [x] **v0.3.1 Hardening**: neutral `_area_queries`, `Store.close()` across CLI, `nDCG ≤ 1.0`, dynamic tier/verdict claim confidence, normalized `mark_contested`, webhook SSRF validator (`webhooks.allow_private: false`).
+- [x] **v0.4.0 Research-Quality Architecture (working tree, pending live eval)**: `src/dr/phases/p5b_gaps.py` bounded gap loop + `planner/gaps.md`; Brave/Tavily/Exa/`composite` search adapters; `src/dr/data/domain_tiers.yaml` + anti-SEO scoring; `FetchCfg` politeness/retries + opt-in Playwright JS fallback (`dr-research[browser]`); `digest.*`/`verify.*`/`report.*` config sections; contradiction-aware synthesis.
 
 ---
 
-## Part 2 — Research Quality Architecture (v0.4)
+## Part 2 — Research Quality Refinements (v0.4 Live Eval + v0.5 Follow-ups)
 
-### 2.1 Iterative Gap-Filling Loop (`P2b` / `P5b`)
+### 2.1 Iterative Gap-Filling Loop (`P5b` — Implemented, Live Eval Pending)
 
-**Problem:** Today `pipeline.py` runs `P1 → P2 → P3 → P4 → P5 → P6` exactly once. On the
-10-case benchmark, two cases had `0.00` source recall and two had zero verified claims.
-These results motivate recovery behavior, but do not by themselves prove that a loop will
-fix the misses or that zero-claim cases should be forced to produce claims.
+**What is built (`src/dr/phases/p5b_gaps.py`, `src/dr/pipeline.py`):**
+`pipeline.py` now runs bounded passes (`gap.max_passes`, `gap.max_pages_per_pass`, `gap.max_queries_per_subquestion`) gated by `BudgetGate.level() == 0`. `p5b_gaps.py` computes per-subquestion verified-claim coverage using `claims.subquestion_id` and `run_page_subquestions`, invokes `planner/gaps.md` (with heuristic fallback), deduplicates prior queries, and stops cleanly with explicit coverage-gap reporting when evidence is absent.
 
-**Target Flow:**
+**Remaining in v0.5 to close the remaining gap vs. frontier Deep Research:**
+- [ ] **Bounded 1-hop primary-source link traversal (`P3b`):** when a high-tier summary/news article cites an authoritative PDF or report URL (e.g., `.gov`, `.edu`, `iea.org`, `irena.org`), allow bounded same-run follow-up ingestion within `budget.max_pages`.
+- [ ] **Live v0.4 benchmark & holdout scoring:** validate `p5b_gaps` + anti-SEO tiers + contradiction synthesis on the 20-case `evals/benchmark.jsonl` and 5-case `evals/holdout.jsonl`.
 
-```
-P0 Intake ─▶ P1 Plan ─▶ [ Pass Loop: pass_no = 1 .. research.max_passes ]
-                              │
-                              ▼
-                        P2 Find ─▶ P3 Fetch ─▶ P4 Digest ─▶ P5 Verify
-                              ▲                                 │
-                              └──── Gap Analyzer (only if an actionable gap exists,
-                                    pass/page/query limits permit work, and
-                                    BudgetGate still permits new breadth) ─────────┘
-                              │
-                              ▼
-                        P6 Synthesize (Reconcile + Cite + Append)
-```
+### 2.2 Shared SSRF Helper & Retrieval Polish
 
-**Design rules:**
-- `BudgetGate` is authoritative: a follow-up that requires new search is allowed only while
-  the gate permits new breadth (`level() == 0` under current semantics); stop when the gate
-  advances to a more restrictive level or `pass_no` reaches its configured finite maximum.
-  Proposed profile defaults are quick `1`, balanced `2`, deep `3`, subject to validation
-  against actual budgets. Add per-pass page, query, and wall-clock limits.
-- **Gap Analyzer (`src/dr/phases/p5b_gaps.py`)**: detect gaps deterministically from the
-  subquestion status, verified evidence, failed searches/fetches, and required evidence
-  types. Only then, when useful and budget permits, ask the planner for a small number of
-  targeted query reformulations based on prior results and excluded duplicates.
-- **Subquestion → evidence linkage:** `queries.subquestion_id` already exists. Add
-  subquestion provenance to claims and ensure evidence/claim coverage can be computed per
-  planned subquestion rather than inferred from project-level totals.
-- **Pass tracking:** `runs.pass_no` already exists (`store.py:22`). Add pass provenance to
-  query/run-page records as needed; `run_events.attributes_json` can carry event metadata.
-  Avoid redundant schema fields if the existing event payload is sufficient.
-- **Safe no-evidence outcome:** if follow-up research still finds no reliable evidence,
-  produce an explicit coverage gap/rejected-claims explanation instead of weakening
-  verification thresholds or fabricating a minimum claim count.
-
-**Acceptance:** scripted tests prove unresolved subquestions trigger bounded follow-up,
-resolved ones do not, and budget/pass limits stop additional calls. Evaluate against a
-corrected evaluator and a held-out reviewed set; target improvement over the 0.20 claim
-recall baseline without reducing quote integrity or hiding legitimate zero-evidence cases.
-
----
-
-### 2.2 Pluggable Search, Anti-SEO Quality & JS-Capable Fetching
-
-**Problem:**
-1. `tools/search.py` supports only SearXNG + DuckDuckGo HTML (hardcoding `en` / `us-en`), and DDG rate-limits/returns SEO spam.
-2. `clean/canon.py` puts programmatic market-research spam (`precedenceresearch.com`, `persistencemarketresearch.com`, etc.) in `tier = 3`, letting them crowd out primary industry/agency sources (`iea.org`, `irena.org`, `who.int`).
-3. `clean/extract.py` fails with `soft-block:http-403` or empty text on JS-rendered SPAs (React/Next/Cloudflare-gated docs).
-
-**Target Protocols (`src/dr/tools/`):**
-- **`SearchBackend` protocol**:
-  - `searxng` (existing, configurable `language`/`categories`/`time_range`)
-  - `ddg` (existing, configurable `region`, backoff on HTTP 202/429)
-  - `brave` (`BRAVE_API_KEY`) — high precision, fast, official API
-  - `tavily` (`TAVILY_API_KEY`) — AI-tuned snippets + domain filters
-  - `exa` (`EXA_API_KEY`) — neural/semantic search for technical papers & reports
-  - `composite` — e.g. `searxng` + `brave`, deduplicated via `canonical_url()`
-- **Configurable Domain Authority & Content-Farm Suppression (`src/dr/clean/canon.py` + `quality` config)**:
-  - Externalize tier lists into packaged defaults (`src/dr/data/domain_tiers.yaml`) overridable in `run.yaml` (`quality.domain_allow`, `quality.domain_deny`, `quality.domain_tiers`, `quality.deprioritize_patterns`).
-  - Add a heuristic + curated **SEO/content-farm penalty** (e.g., generic market-research templates, keyword-stuffed titles) so primary/academic/regulatory domains always outrank SEO scrapers at `rank` & extraction selection.
-- **Two-Stage `Fetcher` (`src/dr/clean/extract.py` + optional `dr[browser]` extra)**:
-  - Stage 1: fast `httpx` + `trafilatura` / `pypdf` with SSRF guard + `per_domain` semaphore + `Retry-After` handling + optional `robots.txt` check.
-  - Stage 2 (opt-in `fetch.js_fallback: true` via Playwright/Chromium): triggered **only** when Stage 1 sees `enable javascript to continue` or thin SPA shell (`< 400` chars on valid 200 HTML), still routing through a public-IP DNS/redirect SSRF check (never bypassing CAPTCHAs or paywalls!).
-
----
-
-### 2.3 Tunable Pipeline Constants & Contradiction-Aware Synthesis
-
-**Eliminate hardcoded constants in `claims.py`, `p4_digest.py`, `verify.py`, `synth.py`:**
-- Move `tokens=700`, `overlap=80`, `MAX_CHUNKS_PER_PAGE=8`, `MAX_CLAIMS_PER_CHUNK=5`, `MAX_QUOTE_WORDS=20`, `SEMANTIC_DUP=0.95`, `reasoning_effort` into `Config` (`digest.*`, `verify.*`, `report.*`).
-- Compute claim `confidence` from `(source_tier_weight, verbatim_quote_quality, verifier_verdict, cross_source_corroboration)` instead of hardcoded `0.6`.
-- Upgrade `synth.py` Summary & Section writer prompts to detect conflicting numeric claims across sources (e.g., `$2.22B` vs `$568.5M`) and explicitly report the range and source attribution instead of presenting both as bare facts.
+- [ ] **Extract `src/dr/services/ssrf.py`:** unify the public-IP/DNS/redirect validation currently shared from `clean/extract.py` (used by both `extract.py` and `web.py:notify_webhooks`) into a standalone security module with configurable enterprise CIDR/domain egress rules (`network.egress_deny_cidrs`, `network.allow_domains`).
+- [ ] **Local Corpus & Connectors (`v0.5`):** add `SourceConnector` protocol (`dr ingest ./dir`, `--urls`, RSS/Atom, arXiv/PubMed) and `dr ask <run>` hybrid-RAG query mode over stored claims/chunks.
 
 ---
 

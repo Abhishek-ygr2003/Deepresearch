@@ -6,14 +6,21 @@ import io
 import ipaddress
 import re
 import socket
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit
+from urllib.robotparser import RobotFileParser
 
 import httpx
 import trafilatura
 
-from .canon import looks_blocked
+from .canon import looks_blocked, looks_js_required
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
@@ -52,6 +59,43 @@ MAX_HTML_BYTES = 4_000_000
 MAX_PDF_BYTES = 64_000_000
 MAX_PDF_TEXT_CHARS = 500_000
 MAX_PDF_PAGE_CHARS = 80_000
+
+
+class DomainLimiter:
+    """Per-domain concurrency and minimum-interval limiter shared by fetch workers."""
+
+    def __init__(self, max_per_domain: int = 2, min_interval_s: float = 0.0):
+        self.max_per_domain = max(1, int(max_per_domain))
+        self.min_interval_s = max(0.0, float(min_interval_s))
+        self._lock = threading.Lock()
+        self._semaphores: dict[str, threading.Semaphore] = {}
+        self._last: dict[str, float] = {}
+
+    @contextmanager
+    def slot(self, url: str) -> Iterator[None]:
+        host = (urlsplit(url).hostname or "").lower()
+        with self._lock:
+            semaphore = self._semaphores.setdefault(
+                host, threading.Semaphore(self.max_per_domain)
+            )
+        semaphore.acquire()
+        try:
+            if self.min_interval_s > 0:
+                with self._lock:
+                    now = time.monotonic()
+                    start = max(now, self._last.get(host, 0.0) + self.min_interval_s)
+                    self._last[host] = start
+                delay = start - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+            yield
+        finally:
+            semaphore.release()
+
+
+_ROBOTS_CACHE: dict[str, RobotFileParser] = {}
+_ROBOTS_LOCK = threading.Lock()
+_TRANSIENT_STATUSES = {429, 500, 502, 503, 504}
 
 
 @dataclass
@@ -208,10 +252,104 @@ def validate_public_url(url: str, *, allow_private: bool = False) -> None:
         raise ValueError("URL must resolve exclusively to public IP addresses")
 
 
+def _retry_delay(result: Fetched, attempt: int, cap: float) -> float:
+    header = result.extra.get("retry_after")
+    if header:
+        try:
+            return max(0.0, min(float(header), cap))
+        except (TypeError, ValueError):
+            try:
+                when = parsedate_to_datetime(str(header))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=UTC)
+                return max(0.0, min((when - datetime.now(UTC)).total_seconds(), cap))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return min(0.5 * (2 ** attempt), cap)
+
+
+def _robots_allowed(client: httpx.Client, url: str, timeout: float) -> bool:
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.netloc:
+        return True
+    robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
+    with _ROBOTS_LOCK:
+        parser = _ROBOTS_CACHE.get(parts.netloc)
+    if parser is None:
+        parser = RobotFileParser()
+        try:
+            validate_public_url(robots_url)
+            response = client.get(robots_url, timeout=timeout, follow_redirects=False)
+            if response.status_code < 400:
+                parser.parse(response.text.splitlines())
+            else:
+                parser.parse([])
+        except (ValueError, httpx.HTTPError):
+            parser.parse([])
+        with _ROBOTS_LOCK:
+            _ROBOTS_CACHE[parts.netloc] = parser
+    return parser.can_fetch(UA, url)
+
+
+def _browser_fetch(url: str, timeout: float) -> Fetched | None:
+    """Opt-in Playwright render; all navigations still pass the public-URL SSRF check."""
+    try:
+        from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    try:
+        validate_public_url(url)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(user_agent=UA)
+
+                def _route(route_obj: Any) -> None:
+                    try:
+                        validate_public_url(route_obj.request.url)
+                    except ValueError:
+                        route_obj.abort()
+                        return
+                    route_obj.continue_()
+
+                page.route("**/*", _route)
+                response = page.goto(
+                    url, timeout=timeout * 1000, wait_until="domcontentloaded"
+                )
+                final_url = page.url
+                validate_public_url(final_url)
+                html = page.content()
+            finally:
+                browser.close()
+    except Exception as exc:  # noqa: BLE001 - browser fallback is best effort
+        return Fetched(
+            url=url, reason=f"js-fallback:{type(exc).__name__}",
+            extra={"js_fallback": "failed"},
+        )
+    text, meta = extract(html, final_url)
+    result = Fetched(
+        url=url, final_url=final_url,
+        status=response.status if response is not None else 0,
+        content_type="text/html", html=html, text=text,
+        title=meta.get("title", ""), published_date=meta.get("published_date"),
+        lang=meta.get("lang"), extra={"js_fallback": "used"},
+    )
+    if not text:
+        result.reason = "no-text:js"
+    elif looks_blocked(text):
+        result.reason = "paywall-or-js"
+    else:
+        result.ok = True
+    return result
+
+
 def fetch(url: str, *, timeout: float = 20.0, max_bytes: int = MAX_HTML_BYTES,
           max_pdf_bytes: int = MAX_PDF_BYTES,
-          client: httpx.Client | None = None) -> Fetched:
-    """Fetch a page. A 403 gets one retry with another browser profile."""
+          client: httpx.Client | None = None,
+          retries: int = 2, retry_after_cap_s: float = 30.0,
+          limiter: DomainLimiter | None = None,
+          respect_robots: bool = False, js_fallback: bool = False) -> Fetched:
+    """Fetch a page with polite retries, optional robots.txt and JS fallback."""
     if max_bytes <= 0 or max_pdf_bytes <= 0:
         raise ValueError("max_bytes and max_pdf_bytes must be positive")
     own = client is None
@@ -221,13 +359,35 @@ def fetch(url: str, *, timeout: float = 20.0, max_bytes: int = MAX_HTML_BYTES,
         trust_env=False,
     )
     try:
+        if respect_robots and not _robots_allowed(client, url, timeout):
+            return Fetched(url=url, reason="robots-disallowed")
         result = Fetched(url=url, reason="network:no-profile")
         for headers in PROFILES:
-            result = _fetch_once(client, url, headers, max_bytes, max_pdf_bytes)
+            for attempt in range(max(0, retries) + 1):
+                with limiter.slot(url) if limiter is not None else nullcontext():
+                    result = _fetch_once(client, url, headers, max_bytes, max_pdf_bytes)
+                if result.status in _TRANSIENT_STATUSES and attempt < retries:
+                    time.sleep(_retry_delay(result, attempt, retry_after_cap_s))
+                    continue
+                break
             if result.reason != "http-403":
-                return result
-        result.reason = SOFT_BLOCK
-        result.extra["soft_block"] = True
+                break
+        else:
+            result.reason = SOFT_BLOCK
+            result.extra["soft_block"] = True
+        if result.reason == "http-403":
+            result.reason = SOFT_BLOCK
+            result.extra["soft_block"] = True
+        needs_js = result.reason == SOFT_BLOCK or bool(result.extra.get("js_required"))
+        if js_fallback and needs_js:
+            rendered = _browser_fetch(url, timeout)
+            if rendered is not None:
+                if rendered.ok:
+                    return rendered
+                if rendered.reason.startswith("js-fallback:"):
+                    result.extra["js_fallback"] = rendered.extra.get("js_fallback", "failed")
+            else:
+                result.extra["js_fallback"] = "unavailable"
         return result
     finally:
         if own:
@@ -270,6 +430,9 @@ def _fetch_once(client: httpx.Client, url: str, headers: dict[str, str],
                 )
                 if response.status_code >= 400:
                     result.reason = f"http-{response.status_code}"
+                    retry_after = response.headers.get("retry-after")
+                    if retry_after:
+                        result.extra["retry_after"] = retry_after
                     return result
                 is_pdf = any(ctype.startswith(t) for t in _PDF_TYPES) or (
                     ctype in _OCTET_TYPES
@@ -317,6 +480,8 @@ def _fetch_once(client: httpx.Client, url: str, headers: dict[str, str],
                     result.reason = "no-text:pdf" if is_pdf else "no-text"
                 elif looks_blocked(text):
                     result.reason = "paywall-or-js"
+                    if looks_js_required(text):
+                        result.extra["js_required"] = True
                 else:
                     result.ok = True
                 return result

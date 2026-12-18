@@ -43,6 +43,56 @@ silently ignored. Override any key from the CLI with `--set key=value`, for exam
 | `quality.min_extract_chars` | `int` | `800` | Minimum extracted characters for a page to be usable. |
 | `quality.min_claim_relevance` | `float` | `0.72` | Claims below this relevance score are listed as out of scope. |
 | `quality.domain_deny` | `list[str]` | `[]` | Domains to skip entirely, for example ['pinterest.com']. |
+| `quality.domain_allow` | `list[str]` | `[]` | Domains exempt from the SEO/content-farm penalty, for example ['precedenceresearch.com']. |
+| `quality.domain_tiers` | `dict[str, int]` | `{}` | Per-domain source tier overrides (1 primary .. 4 UGC), matched on the domain or a subdomain, for example {'example.org': 2}. |
+| `quality.deprioritize_patterns` | `list[str]` | `[]` | Hostname fragments treated as SEO/content farms (tier 4) unless allowed. Empty uses the packaged default list. |
+
+## `fetch`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `fetch.per_domain` | `int` | `2` | Maximum concurrent fetches to one domain. |
+| `fetch.min_interval_s` | `float` | `0.0` | Minimum seconds between fetches to one domain. |
+| `fetch.max_retries` | `int` | `2` | Retries for transient HTTP statuses (429/5xx). |
+| `fetch.retry_after_cap_s` | `float` | `30.0` | Maximum seconds to obey a Retry-After header. |
+| `fetch.robots` | `bool` | `false` | Check robots.txt before fetching a page (off by default). |
+| `fetch.js_fallback` | `bool` | `false` | Opt-in Playwright fallback for soft-blocked or JS-required pages. Requires the optional dr-research[browser] extra; never bypasses CAPTCHAs or paywalls. |
+
+## `gap`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `gap.enabled` | `bool` | `true` | Run bounded follow-up passes when subquestions lack verified claims. |
+| `gap.max_passes` | `int` | `2` | Maximum find/fetch/digest/verify passes per run. |
+| `gap.min_verified_per_subquestion` | `int` | `1` | Verified claims needed before a subquestion counts as covered. |
+| `gap.max_queries_per_subquestion` | `int` | `2` | Maximum follow-up queries generated per subquestion. |
+| `gap.max_pages_per_pass` | `int` | `10` | Maximum pages ingested in each follow-up pass. |
+
+## `digest`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `digest.chunk_tokens` | `int` | `700` | Target chunk size in tokens. |
+| `digest.chunk_overlap` | `int` | `80` | Chunk overlap in tokens. |
+| `digest.semantic_dup` | `float` | `0.95` | Cosine similarity at or above which a chunk is dropped as a duplicate. |
+| `digest.embed_token_budget` | `int` | `6000` | Maximum tokens per embedding request batch. |
+| `digest.batch_chunks` | `int` | `2` | Chunks sent per claim-extraction request. |
+| `digest.max_chunks_per_page` | `int` | `8` | Relevance-ranked chunks extracted per page. |
+| `digest.max_claims_per_chunk` | `int` | `5` | Maximum accepted claims per chunk. |
+| `digest.max_quote_words` | `int` | `20` | Maximum words allowed in a claim quote. |
+
+## `verify`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `verify.max_claims_per_call` | `int` | `16` | Claims sent per verifier request. |
+| `verify.max_chunks_per_call` | `int` | `4` | Distinct source chunks sent per verifier request. |
+
+## `report`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `report.reasoning_effort` | `str` | `"none"` | reasoning_effort passed to the writer model (empty omits the field). |
 
 ## `models`
 
@@ -67,10 +117,19 @@ silently ignored. Override any key from the CLI with `--set key=value`, for exam
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `search.backend` | `str` | `"auto"` | Search backend: auto, searxng, or ddg. |
+| `search.backend` | `str` | `"auto"` | Search backend: auto, searxng, ddg, brave, tavily, exa, or composite. |
+| `search.backends` | `list[str]` | `[]` | Backends queried in order when search.backend is 'composite'; results are merged and deduplicated by canonical URL. Empty means ['searxng', 'ddg']. |
 | `search.searxng_url` | `str` | `"http://127.0.0.1:8080"` | Base URL of a SearXNG instance. |
 | `search.results_per_query` | `int` | `8` | Results requested per query. |
 | `search.timeout_s` | `float` | `20` | Search request timeout in seconds. |
+| `search.language` | `str` | `"en"` | Search language code passed to backends. |
+| `search.region` | `str` | `"us-en"` | DuckDuckGo region code (for example us-en or de-de). |
+| `search.min_interval_s` | `float` | `0.0` | Minimum seconds between requests to the same search backend. |
+| `search.max_retries` | `int` | `2` | Retries for HTTP 429/503 search responses. |
+| `search.retry_after_cap_s` | `float` | `30.0` | Maximum seconds to sleep for a Retry-After header. |
+| `search.brave_api_key_env` | `str` | `"BRAVE_API_KEY"` | Environment variable holding the Brave Search API key. |
+| `search.tavily_api_key_env` | `str` | `"TAVILY_API_KEY"` | Environment variable holding the Tavily API key. |
+| `search.exa_api_key_env` | `str` | `"EXA_API_KEY"` | Environment variable holding the Exa API key. |
 
 ## `prompts`
 

@@ -88,7 +88,8 @@ def _prompt(chunk_texts: dict[int, str], claims: list[dict[str, Any]]) -> str:
 
 
 def _batches(rows: list[dict[str, Any]], chunk_texts: dict[int, str], usable: int,
-             system: str = SYSTEM):
+             system: str = SYSTEM, max_claims: int = MAX_CLAIMS_PER_CALL,
+             max_chunks: int = MAX_CHUNKS_PER_CALL):
     batch: list[dict[str, Any]] = []
     chunk_ids: set[int] = set()
     spent = est_tokens(system) + 600
@@ -97,8 +98,8 @@ def _batches(rows: list[dict[str, Any]], chunk_texts: dict[int, str], usable: in
         claim_tokens = est_tokens(_claim_text(row))
         chunk_tokens = est_tokens(chunk_texts[chunk_id]) if chunk_id not in chunk_ids else 0
         if batch and (
-            len(batch) >= MAX_CLAIMS_PER_CALL
-            or (chunk_id not in chunk_ids and len(chunk_ids) >= MAX_CHUNKS_PER_CALL)
+            len(batch) >= max_claims
+            or (chunk_id not in chunk_ids and len(chunk_ids) >= max_chunks)
             or spent + claim_tokens + chunk_tokens > usable
         ):
             yield batch
@@ -168,8 +169,16 @@ def verify_for_project(ctx: Ctx, *, max_claims: int | None = None) -> dict[str, 
             chunk_texts[chunk_id] = text
         valid_rows.append(row)
 
+    verify_cfg = getattr(ctx.cfg, "verify", None)
+    max_claims_per_call = int(getattr(verify_cfg, "max_claims_per_call", MAX_CLAIMS_PER_CALL))
+    max_chunks_per_call = int(getattr(verify_cfg, "max_chunks_per_call", MAX_CHUNKS_PER_CALL))
     system = resolve_prompt(ctx.cfg, "verifier", "verify", SYSTEM)
-    queue = [list(batch) for batch in _batches(valid_rows, chunk_texts, usable, system)]
+    queue = [
+        list(batch) for batch in _batches(
+            valid_rows, chunk_texts, usable, system,
+            max_claims=max_claims_per_call, max_chunks=max_chunks_per_call,
+        )
+    ]
     while queue:
         batch = queue.pop(0)
         batch_chunk_ids = dict.fromkeys(int(row["source_chunk"] or 0) for row in batch)

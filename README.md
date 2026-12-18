@@ -180,7 +180,8 @@ dr evaluate <run_id> --benchmark evals/benchmark.jsonl
 
 It reports source recall, precision@k, MRR, nDCG, claim precision/recall/F1, and
 quote-to-chunk integrity; results are saved beside the report as `evaluation.json`. The
-repository ships ten reviewed cases in `evals/benchmark.jsonl`, the runner in
+repository ships twenty reviewed benchmark cases in `evals/benchmark.jsonl` plus a
+separate five-case reviewed holdout in `evals/holdout.jsonl`, the runner in
 `scripts/run_benchmark.py`, and [the real numbers with hardware and exact
 commands](docs/benchmarks.md). Scores are only published for runs that were actually
 executed.
@@ -198,7 +199,7 @@ pip install -e ".[test]"
 python -m pytest -q
 ```
 
-The suite is model-free and network-free: 306 passed, with ~84% line+branch coverage.
+The suite is model-free and network-free: 343 passed, with >80% line+branch coverage.
 
 It runs a scripted in-process fake model server with deterministic embeddings and fault
 injection, a golden end-to-end run over a local fixture site, an

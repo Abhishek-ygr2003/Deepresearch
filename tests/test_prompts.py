@@ -39,7 +39,7 @@ def test_prompts_declare_untrusted_source_material():
 def test_prompt_info_is_deterministic_manifest_identity():
     info = prompt_info()
     assert set(info) == {
-        "planner.plan", "extractor.claims", "verifier.verify",
+        "planner.plan", "planner.gaps", "extractor.claims", "verifier.verify",
         "writer.section", "writer.continue",
     }
     for _key, item in info.items():
@@ -118,7 +118,7 @@ def test_cli_prompts_errors_and_export(tmp_path, capsys):
     export_dir = tmp_path / "exported"
     assert cli.main(["prompts", "-c", str(config_path), "--export", str(export_dir)]) == 0
     out = capsys.readouterr().out
-    assert "exported 5 prompt file(s)" in out
+    assert "exported 6 prompt file(s)" in out
     assert (export_dir / "planner" / "plan.md").is_file()
 
     override_dir = tmp_path / "override"

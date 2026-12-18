@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from typing import Any
 
 import httpx
 
-from .types import Capabilities, LLMError
+from .types import Capabilities, LLMError, with_schema_instruction
 
 
 class OpenAIBackend:
@@ -115,16 +114,9 @@ class OpenAIBackend:
                 fallback = dict(request)
                 fallback.pop("response_format", None)
                 schema = request["response_format"]["json_schema"]["schema"]
-                fallback["messages"] = [
-                    *request["messages"],
-                    {
-                        "role": "system",
-                        "content": (
-                            "Return only JSON that validates against this schema, no prose:\n"
-                            + json.dumps(schema)
-                        ),
-                    },
-                ]
+                fallback["messages"] = with_schema_instruction(
+                    request["messages"], schema
+                )
                 r = self._client.post("/chat/completions", json=fallback)
             r.raise_for_status()
             return r.json()

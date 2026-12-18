@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS queries (
   q TEXT NOT NULL,
   backend TEXT,
   n_results INTEGER DEFAULT 0,
+  pass_no INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'done',       -- planned | done
   created_at TEXT
 );
 
@@ -73,7 +75,16 @@ CREATE TABLE IF NOT EXISTS run_pages (
   state TEXT NOT NULL,                       -- candidate | fetched | duplicate | rejected | known
   reason TEXT,
   rank INTEGER,
+  pass_no INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (run_id, page_id)
+);
+
+CREATE TABLE IF NOT EXISTS run_page_subquestions (
+  run_id TEXT NOT NULL,
+  page_id INTEGER NOT NULL,
+  subquestion_id INTEGER NOT NULL,
+  pass_no INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (run_id, page_id, subquestion_id)
 );
 
 CREATE TABLE IF NOT EXISTS run_events (
@@ -115,6 +126,8 @@ CREATE TABLE IF NOT EXISTS claims (
   contested INTEGER DEFAULT 0,
   verify_note TEXT,
   verified_at TEXT,
+  subquestion_id INTEGER,
+  pass_no INTEGER NOT NULL DEFAULT 1,
   created_at TEXT
 );
 
@@ -189,7 +202,7 @@ CREATE TABLE IF NOT EXISTS embedding_cache (
 );
 """
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def now() -> str:
@@ -218,7 +231,9 @@ class Store:
             cur.executescript(SCHEMA)
         if before < SCHEMA_VERSION:
             if before == 0:
-                self.migrations_applied.append("legacy schema -> v2 (columns, indexes, caches)")
+                self.migrations_applied.append(
+                    f"legacy schema -> v{SCHEMA_VERSION} (columns, indexes, caches)"
+                )
             else:
                 self.migrations_applied.append(f"schema v{before} -> v{SCHEMA_VERSION}")
             self._migrate()
@@ -253,9 +268,21 @@ class Store:
         for name, ddl in (("verify_note", "TEXT"), ("verified_at", "TEXT")):
             if name not in cols:
                 self.conn.execute(f"ALTER TABLE claims ADD COLUMN {name} {ddl}")
+        claim_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(claims)")}
+        for name, ddl in (("subquestion_id", "INTEGER"),
+                          ("pass_no", "INTEGER NOT NULL DEFAULT 1")):
+            if name not in claim_cols:
+                self.conn.execute(f"ALTER TABLE claims ADD COLUMN {name} {ddl}")
+        query_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(queries)")}
+        if "pass_no" not in query_cols:
+            self.conn.execute("ALTER TABLE queries ADD COLUMN pass_no INTEGER NOT NULL DEFAULT 1")
+        if "status" not in query_cols:
+            self.conn.execute("ALTER TABLE queries ADD COLUMN status TEXT NOT NULL DEFAULT 'done'")
         page_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(run_pages)")}
         if "rank" not in page_cols:
             self.conn.execute("ALTER TABLE run_pages ADD COLUMN rank INTEGER")
+        if "pass_no" not in page_cols:
+            self.conn.execute("ALTER TABLE run_pages ADD COLUMN pass_no INTEGER NOT NULL DEFAULT 1")
         chunk_cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(chunks)")}
         added_claim_status = "claim_status" not in chunk_cols
         if added_claim_status:
@@ -432,12 +459,35 @@ class Store:
             out.append(d)
         return out
 
-    def add_query(self, run_id: str, subquestion_id: int | None, q: str, backend: str, n: int) -> None:
-        self.conn.execute(
-            "INSERT INTO queries (run_id, subquestion_id, q, backend, n_results, created_at) VALUES (?,?,?,?,?,?)",
-            (run_id, subquestion_id, q, backend, n, now()),
+    def add_query(self, run_id: str, subquestion_id: int | None, q: str, backend: str, n: int,
+                  *, pass_no: int = 1, status: str = "done") -> int:
+        cur = self.conn.execute(
+            "INSERT INTO queries (run_id, subquestion_id, q, backend, n_results, pass_no,"
+            " status, created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (run_id, subquestion_id, q, backend, n, pass_no, status, now()),
         )
         self.conn.commit()
+        return int(cur.lastrowid or 0)
+
+    def planned_queries(self, run_id: str, pass_no: int) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM queries WHERE run_id = ? AND pass_no = ? AND status = 'planned'"
+            " ORDER BY id",
+            (run_id, pass_no),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def finish_query(self, query_id: int, backend: str, n_results: int) -> None:
+        self.conn.execute(
+            "UPDATE queries SET backend = ?, n_results = ?, status = 'done' WHERE id = ?",
+            (backend, n_results, query_id),
+        )
+        self.conn.commit()
+
+    def run_queries(self, run_id: str) -> list[dict[str, Any]]:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM queries WHERE run_id = ? ORDER BY id", (run_id,)
+        ).fetchall()]
 
     # ---------------- pages ----------------
     def upsert_page(self, project: str, url: str, canon_url: str, domain: str, tier: int,
@@ -468,14 +518,32 @@ class Store:
         self.conn.commit()
 
     def link_run_page(self, run_id: str, page_id: int, state: str, reason: str | None = None,
-                      rank: int | None = None) -> None:
+                      rank: int | None = None, *, pass_no: int = 1) -> None:
         self.conn.execute(
-            "INSERT INTO run_pages (run_id, page_id, state, reason, rank) VALUES (?,?,?,?,?)"
-            " ON CONFLICT(run_id, page_id) DO UPDATE SET state = excluded.state,"
-            " reason = excluded.reason, rank = CASE WHEN run_pages.rank IS NULL THEN excluded.rank"
+            "INSERT INTO run_pages (run_id, page_id, state, reason, rank, pass_no)"
+            " VALUES (?,?,?,?,?,?)"
+            " ON CONFLICT(run_id, page_id) DO UPDATE SET state = CASE"
+            " WHEN run_pages.state IN ('fetched', 'duplicate', 'rejected')"
+            " AND excluded.state IN ('candidate', 'known') THEN run_pages.state"
+            " ELSE excluded.state END,"
+            " reason = CASE WHEN run_pages.state IN ('fetched', 'duplicate', 'rejected')"
+            " AND excluded.state IN ('candidate', 'known') THEN run_pages.reason"
+            " ELSE excluded.reason END,"
+            " rank = CASE WHEN run_pages.rank IS NULL THEN excluded.rank"
             " WHEN excluded.rank IS NULL THEN run_pages.rank"
-            " ELSE MIN(run_pages.rank, excluded.rank) END",
-            (run_id, page_id, state, reason, rank),
+            " ELSE MIN(run_pages.rank, excluded.rank) END,"
+            " pass_no = CASE WHEN excluded.state IN ('fetched', 'duplicate', 'rejected')"
+            " THEN excluded.pass_no ELSE MIN(run_pages.pass_no, excluded.pass_no) END",
+            (run_id, page_id, state, reason, rank, pass_no),
+        )
+        self.conn.commit()
+
+    def link_run_page_subquestion(self, run_id: str, page_id: int, subquestion_id: int,
+                                  pass_no: int = 1) -> None:
+        self.conn.execute(
+            "INSERT INTO run_page_subquestions (run_id, page_id, subquestion_id, pass_no)"
+            " VALUES (?,?,?,?) ON CONFLICT(run_id, page_id, subquestion_id) DO NOTHING",
+            (run_id, page_id, subquestion_id, pass_no),
         )
         self.conn.commit()
 
@@ -514,7 +582,8 @@ class Store:
 
     def run_pages(self, run_id: str) -> dict[str, list[dict[str, Any]]]:
         rows = self.conn.execute(
-            "SELECT p.*, rp.state AS run_state, rp.reason AS run_reason, rp.rank AS rank"
+            "SELECT p.*, rp.state AS run_state, rp.reason AS run_reason, rp.rank AS rank,"
+            " rp.pass_no AS pass_no"
             " FROM run_pages rp JOIN pages p ON p.id = rp.page_id WHERE rp.run_id = ?",
             (run_id,),
         ).fetchall()

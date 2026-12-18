@@ -27,8 +27,20 @@ reviewed fact, and did it cite something its source really says.
 
 ## The dataset
 
-`evals/benchmark.jsonl` holds ten cases covering energy, climate, health, AI investment, and
-semiconductors. Each case lists the exact question, the authoritative domains that should be
+`evals/benchmark.jsonl` holds the original ten cases covering energy, climate, health, AI
+investment, and semiconductors, plus ten v0.4 expansion cases (energy demand and renewables,
+population, CO2, air pollution, plastic waste, tuberculosis, internet access, OECD tax, and
+rabies). The ten expanded labels were maintainer-reviewed against the cited authoritative
+publications on 2026-12-18, with corrections where draft wording or figures were imprecise.
+
+A separate five-case reviewed holdout (`evals/holdout.jsonl`) covers sea level, global
+warming, measles, hunger, and oil demand. It is reserved for final reporting and must not be
+used for tuning. **No v0.4 aggregate metric is published here yet:** the table below remains
+the v0.3.0 ten-case diagnostic baseline (nDCG recalculated in v0.3.1). The v0.4 benchmark
+and holdout are scored only on one frozen commit/config; their measured numbers will
+replace this historical table when the run completes.
+
+The original ten cases: Each case lists the exact question, the authoritative domains that should be
 retrieved, and one or two short atomic claims checked by a person against the cited
 publication:
 
@@ -52,18 +64,24 @@ deliberately small and honest rather than large and unverified.
 ## How to reproduce
 
 ```powershell
-# same config, same model, same prompts for every case
+# v0.4 frozen config: same model, prompts, search, and budget for every case.
+# --isolate gives each case its own project so corpus/cache state cannot leak.
 .\.venv\Scripts\python.exe scripts\run_benchmark.py `
-    --config run.bench.yaml --benchmark evals/benchmark.jsonl --limit 10
+    --config run.bench.yaml --benchmark evals/benchmark.jsonl --isolate
+# Holdout is scored separately (own holdout_runs.json index), final reporting only.
+.\.venv\Scripts\python.exe scripts\run_benchmark.py `
+    --config run.bench.yaml --benchmark evals/holdout.jsonl --isolate
 ```
 
-The script runs `dr research` for each case in the shared `bench` project, then
+The script runs `dr research` for each case, then
 `dr evaluate <run_id> --benchmark evals/benchmark.jsonl`, writing `evaluation.json` beside each
-report and a `benchmark_runs.json` index. `run.bench.yaml` is the published configuration:
-4 pages, 1 sub-question, 3 sections, 10-minute wall clock, 150k token cap.
-
-For a clean comparison, run with `--no-cache` or `cache.enabled: false`; the published numbers
-below were produced with caching enabled but unique questions, so no chat response was reused.
+report and a `benchmark_runs.json` (or `holdout_runs.json`) index. The frozen v0.4
+`run.bench.yaml` uses LM Studio/Groot at 125K context with 12-page / 200k-token / 15-minute
+caps, 1 sub-question, and one bounded follow-up pass (`gap.max_passes: 2`,
+`gap.max_pages_per_pass: 4`). The historical v0.3.0 baseline below used the archived
+`run.bench.yaml` at commit `a551970` (Ollama/Qwen3 8B, 4 pages, 10 minutes, 150k tokens,
+shared `bench` project). Each project DB is isolated, so no chat or embedding cache entry
+was reused across cases.
 
 ## Environment
 

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from ..brief import parse_brief
 from ..budget import BudgetExceeded
 from ..claims import MAX_CHUNKS_PER_PAGE
+from ..clean.triples import normalize_triple
 from ..llm import LLMError
 from ..prompting import load_prompt, resolve_prompt
 
@@ -193,12 +194,14 @@ def _call(ctx: Ctx, question: str, focus: str, claims: list[dict[str, Any]],
             f"TARGET LENGTH: {ctx.cfg.run.deliverable.length}.\n\n"
             f"CLAIMS\n{_cards(claims)}\n\n"
             + (continue_prompt if continuation else "Write the section now."))
+    report_cfg = getattr(ctx.cfg, "report", None)
+    effort = str(getattr(report_cfg, "reasoning_effort", "none") or "") or None
     for attempt in (1, 2):
         try:
             payload = ctx.llm.structured(
                 ctx.cfg.models.writer, system, user, SECTION_SCHEMA,
                 schema_name="report_section", max_tokens=MAX_OUTPUT_TOKENS, phase="p6",
-                reasoning_effort="none",
+                reasoning_effort=effort,
             )
         except BudgetExceeded as exc:
             ctx.budget_limited = True
@@ -280,6 +283,31 @@ def _source_of(claim: dict[str, Any]) -> str:
         return str(claim["domain"])
     parts = (claim.get("url") or "").split("/")
     return parts[2] if len(parts) > 2 else "unknown"
+
+
+def _conflict_groups(claims: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Verified claims with the same (subject, predicate) but different objects and domains."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for claim in claims:
+        subject, predicate, _ = normalize_triple(
+            claim.get("subject") or "", claim.get("predicate") or "",
+            claim.get("object") or "",
+        )
+        if subject and predicate:
+            groups.setdefault((subject, predicate), []).append(claim)
+    conflicts: list[list[dict[str, Any]]] = []
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        objects = {
+            normalize_triple(c.get("subject") or "", c.get("predicate") or "",
+                             c.get("object") or "")[2]
+            for c in members
+        }
+        domains = {_source_of(c) for c in members if _source_of(c) != "unknown"}
+        if len(objects) > 1 and len(domains) > 1:
+            conflicts.append(members)
+    return sorted(conflicts, key=lambda group: str(group[0].get("subject") or ""))
 
 
 def write_report(ctx: Ctx) -> dict[str, Any]:
@@ -415,6 +443,33 @@ def write_report(ctx: Ctx) -> dict[str, Any]:
         cited_all.update(section_used)
         body_parts.append(f"## {section_count}. {title}\n\n{body}")
 
+    # --- numeric/value conflicts across distinct source domains, attributed in prose
+    conflict_groups = _conflict_groups(verified)
+    stats["conflicts"] = len(conflict_groups)
+    if conflict_groups:
+        paragraphs = []
+        for group in conflict_groups:
+            subject = group[0]["subject"]
+            predicate = group[0]["predicate"]
+            parts = []
+            for claim in sorted(group, key=lambda c: (str(c.get("domain") or ""),
+                                                       int(c["id"]))):
+                domain = _source_of(claim)
+                parts.append(
+                    f"{domain} reports \"{claim['object']}\" [{claim['evidence_id']}]"
+                )
+                cited_all.add(claim["evidence_id"])
+            paragraphs.append(
+                f"Sources disagree on {subject} ({predicate}): "
+                + "; ".join(parts) + "."
+            )
+        body_parts.append(
+            "## Conflicting values across sources\n\n"
+            + "The verifier supported each of these claims against its own source, but "
+            "the sources state different values. Both sides are attributed below.\n\n"
+            + "\n\n".join(paragraphs)
+        )
+
     # --- contested claims: code-built table, both sides kept
     if contested:
         lines = ["## Contested claims", "",
@@ -431,6 +486,40 @@ def write_report(ctx: Ctx) -> dict[str, Any]:
             ])
             cited_all.add(claim["evidence_id"])
         lines.append(_table(["Subject — relation", "Value", "Source", "Evidence"], rows))
+        body_parts.append("\n".join(lines))
+
+    # --- per-subquestion coverage gaps, deterministic and explicit
+    gap_cfg = getattr(ctx.cfg, "gap", None)
+    min_verified = int(getattr(gap_cfg, "min_verified_per_subquestion", 1))
+    try:
+        from ..phases.p5b_gaps import coverage_snapshot
+        coverage_rows = coverage_snapshot(store, ctx.run_id, project, min_verified)
+    except Exception:  # noqa: BLE001 - reporting must not fail on optional provenance
+        coverage_rows = []
+    passes_run = int((store.run(ctx.run_id) or {}).get("pass_no") or 1)
+    stats["passes"] = passes_run
+    unresolved = [row for row in coverage_rows if not row["resolved"]]
+    stats["unresolved_subquestions"] = len(unresolved)
+    if coverage_rows:
+        lines = [
+            "## Subquestion coverage", "",
+            f"Research passes run: {passes_run}. Verified claims are counted per planned "
+            "subquestion from claims linked to pages found by its queries.", "",
+            "| Subquestion | Verified claims | Status |",
+            "|---|---|---|",
+        ]
+        for row in coverage_rows:
+            status = "covered" if row["resolved"] else "coverage gap"
+            lines.append(
+                f"| {row['question']} | {row['verified_claims']} | {status} |"
+            )
+        if unresolved:
+            lines.extend([
+                "",
+                f"{len(unresolved)} subquestion(s) still lack the required verified evidence "
+                f"after {passes_run} pass(es). The report records this gap and does not "
+                "manufacture claims or weaken verification to fill it.",
+            ])
         body_parts.append("\n".join(lines))
 
     if out_of_scope:
@@ -540,10 +629,12 @@ def write_report(ctx: Ctx) -> dict[str, Any]:
             )
     else:
         extraction_policy = "- Extraction policy metadata was not recorded for this run."
+    digest_cfg = getattr(ctx.cfg, "digest", None)
+    max_chunks_per_page = int(getattr(digest_cfg, "max_chunks_per_page", MAX_CHUNKS_PER_PAGE))
     method = [
         "## Method and limits", "",
         f"- Corpus: {with_claims} pages, chunked and embedded; {len(claims)} claims extracted.",
-        f"- Chunk selection: capped at {MAX_CHUNKS_PER_PAGE} relevance-ranked chunks per source.",
+        f"- Chunk selection: capped at {max_chunks_per_page} relevance-ranked chunks per source.",
         f"- Claim extraction completion: {pending_chunks} chunks pending, "
         f"{failed_chunks} chunks failed, and {skipped_chunks} lower-ranked chunks skipped.",
         extraction_policy,

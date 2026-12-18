@@ -1,3 +1,3 @@
 """Local deep-research engine (LM Studio, Ollama, and OpenAI-compatible backends)."""
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"

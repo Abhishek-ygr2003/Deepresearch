@@ -3,7 +3,8 @@
 ## Pipeline
 
 ```
-P0 intake -> P1 plan -> P2 find -> P3 fetch -> P4 digest -> P5 verify -> P6 synthesize -> report
+P0 intake -> P1 plan -> [P2 find -> P3 fetch -> P4 digest -> P5 verify -> P5b gap analysis]
+           (bounded pass loop, gap.max_passes) -> P6 synthesize -> report
 ```
 
 | Phase | What happens |
@@ -14,7 +15,8 @@ P0 intake -> P1 plan -> P2 find -> P3 fetch -> P4 digest -> P5 verify -> P6 synt
 | P3 Fetch | Concurrent fetches (`concurrency.fetches`), trafilatura HTML or pypdf PDF extraction, SHA + SimHash dedup, paywall/block detection, SSRF checks. |
 | P4 Digest | Chunk (~700 tokens, 80 overlap), embed in cross-page batches (6,000-token request budget) into LanceDB, chunk-level semantic dedup, claim extraction from relevance-ranked chunks. |
 | P5 Verify | Verifier judges each claim against its own chunk; code writes the verdict. |
-| P6 Synthesize | Supported claims assigned to sections by embedding similarity; writer cites only given claim IDs; code builds outline, contested table, rejected appendix, and sources. |
+| P5b Gaps | Deterministic per-subquestion verified-claim coverage; unresolved gaps trigger targeted planner follow-up queries and one bounded incremental pass while budget/pass/page/duplicate limits permit. Follow-up queries and claims carry pass/subquestion provenance. |
+| P6 Synthesize | Supported claims assigned to sections by embedding similarity; writer cites only given claim IDs; code builds outline, conflicting-value prose, contested table, subquestion coverage gaps, rejected appendix, and sources. |
 | Report | `report.md`, `coverage.md`, `graph.graphml`, `graph.svg`, `run_manifest.json`. |
 
 The model proposes; code owns truth. Every quote is checked against its stored
@@ -34,7 +36,7 @@ evidence collected so far.
 Each project owns one SQLite database under `data/projects/<slug>/db.sqlite`
 with thread-local connections, WAL, `busy_timeout=5000`, and foreign keys.
 
-Schema changes are versioned with `PRAGMA user_version` (`SCHEMA_VERSION = 2`).
+Schema changes are versioned with `PRAGMA user_version` (`SCHEMA_VERSION = 3`).
 Opening a database runs idempotent migrations for legacy columns/indexes and
 creates the cache tables. `dr migrate` validates the config, opens every project
 database, reports `from -> to` versions and steps, and is safe to re-run.
@@ -84,7 +86,9 @@ two roles shares one endpoint; use distinct model IDs for per-role endpoints.
 ## Reports
 
 `report.md` contains only claims that passed code quote checks and verifier
-support, with citation IDs resolved to stored sources. `coverage.md` explains
-dropped sources and phase outcomes. `run_manifest.json` includes model config
-(no secrets), prompt hashes, cache counters, budget totals, counts, and
-sub-questions.
+support, with citation IDs resolved to stored sources. Conflicting verified
+values from distinct domains are attributed in prose; unresolved subquestions
+are reported as coverage gaps rather than filled with unsupported claims.
+`coverage.md` explains dropped sources, phase outcomes, passes, and per-subquestion
+coverage. `run_manifest.json` includes model config (no secrets), prompt hashes,
+cache counters, budget totals, counts, passes, gap coverage, and sub-questions.

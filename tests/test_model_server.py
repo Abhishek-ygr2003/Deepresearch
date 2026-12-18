@@ -45,7 +45,9 @@ def test_schema_rejection_falls_back_to_plain_json_instruction(model_server):
     first, second = (item["payload"] for item in model_server.requests)
     assert "response_format" in first
     assert "response_format" not in second
-    assert "validates against this schema" in second["messages"][-1]["content"]
+    assert second["messages"][0]["role"] == "system"
+    assert "validates against this schema" in second["messages"][0]["content"]
+    assert all(message["role"] != "system" for message in second["messages"][1:])
 
 
 def test_transient_500_is_retried_then_succeeds(model_server, monkeypatch):

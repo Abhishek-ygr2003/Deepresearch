@@ -13,7 +13,16 @@ from typing import Any
 from .budget import BudgetExceeded, Gate, Stopped
 from .config import Config
 from .llm import LLM
-from .phases import p0_intake, p1_plan, p2_find, p3_fetch, p4_digest, p5_verify, p6_synth
+from .phases import (
+    p0_intake,
+    p1_plan,
+    p2_find,
+    p3_fetch,
+    p4_digest,
+    p5_verify,
+    p5b_gaps,
+    p6_synth,
+)
 from .projects import ProjectPaths
 from .report.coverage import write_outputs
 from .rerank import CrossEncoderReranker
@@ -146,6 +155,8 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
 
     ctx = Ctx(cfg=cfg, paths=paths, store=store, gate=gate, llm=llm, search=search,
               vstore=vstore, run_id=run_id, run=run, log=emit, reranker=reranker)
+    run_pass = int(run.get("pass_no") or 1)
+    ctx.run["pass_no"] = run_pass
 
     status, error = "done", None
     if finished and not backfill and not reset_clock:
@@ -154,14 +165,22 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
         if backfill or reset_clock:
             emit(f"unfinished work on the stored corpus; re-entering "
                 f"{'p4' if need_claims else 'p5' if need_verify else 'p6'}")
-        if run["phase"] in ("p4", "p5", "p6") and (need_claims or need_verify or need_report):
+        pending_follow_up = (
+            run_pass > 1 and bool(store.planned_queries(run_id, run_pass))
+            and run["phase"] in ("p5", "p6")
+        )
+        if pending_follow_up:
+            begin = PHASES.index("p2")
+        elif run["phase"] in ("p4", "p5", "p6") and (need_claims or need_verify or need_report):
             begin = PHASES.index("p4" if need_claims else "p5" if need_verify else "p6")
         elif run["phase"] in PHASES:
             begin = PHASES.index(run["phase"])
         else:
             begin = PHASES.index("p4" if need_claims else "p5" if need_verify else "p6")
         try:
-            for phase in PHASES[begin:]:
+            index = begin
+            while index < len(PHASES):
+                phase = PHASES[index]
                 gate.check_phase(phase)
                 active_phase = phase
                 store.set_phase(run_id, phase)
@@ -184,6 +203,18 @@ def execute(cfg: Config, paths: ProjectPaths, run_id: str, store: Store,
                 duration = int((perf_counter() - phase_started) * 1000)
                 store.add_event(run_id, "phase_finished", PHASE_LABELS[phase],
                                 phase=phase, duration_ms=duration)
+                if phase == "p5" and "p2" in PHASES and PHASES.index("p2") < PHASES.index("p5"):
+                    run_pass = int(ctx.run.get("pass_no") or run_pass)
+                    if p5b_gaps.maybe_continue(ctx, run_pass):
+                        run_pass = int(ctx.run.get("pass_no") or run_pass + 1)
+                        store.add_event(
+                            run_id, "pass_started", f"research pass {run_pass}",
+                            phase="p2", attributes={"pass_no": run_pass},
+                        )
+                        emit(f"[pass {run_pass}] targeted follow-up round")
+                        index = PHASES.index("p2")
+                        continue
+                index += 1
             if getattr(ctx, "budget_limited", False):
                 status, error = "budget_stopped", "model work reached a hard budget cap"
                 emit("budget limit reached; deterministic report emitted")

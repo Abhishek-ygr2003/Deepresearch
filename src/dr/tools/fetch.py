@@ -4,17 +4,28 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import Any
 
 from ..clean.chunk import sha_bytes, sha_of
-from ..clean.extract import Fetched, fetch
+from ..clean.extract import DomainLimiter, Fetched, fetch
 from ..projects import ProjectPaths
 
 
 def fetch_and_store(url: str, paths: ProjectPaths, *, timeout: float = 20.0,
-                    save: bool = True) -> tuple[Fetched, str | None, int]:
+                    save: bool = True, fetch_cfg: Any = None,
+                    limiter: DomainLimiter | None = None) -> tuple[Fetched, str | None, int]:
     """Returns (result, sha, wall_ms). Raw HTML/PDF and clean text are content-addressed."""
     started = time.perf_counter()
-    result = fetch(url, timeout=timeout)
+    fetch_kwargs: dict[str, Any] = {}
+    if fetch_cfg is not None:
+        fetch_kwargs = {
+            "retries": int(getattr(fetch_cfg, "max_retries", 2)),
+            "retry_after_cap_s": float(getattr(fetch_cfg, "retry_after_cap_s", 30.0)),
+            "respect_robots": bool(getattr(fetch_cfg, "robots", False)),
+            "js_fallback": bool(getattr(fetch_cfg, "js_fallback", False)),
+            "limiter": limiter,
+        }
+    result = fetch(url, timeout=timeout, **fetch_kwargs)
     wall_ms = int((time.perf_counter() - started) * 1000)
     sha = None
     if result.data and save:

@@ -9,7 +9,7 @@ from .registry import (
     register_backend,
     resolve_spec,
 )
-from .types import BackendSpec, Capabilities, LLMError
+from .types import BackendSpec, Capabilities, LLMError, with_schema_instruction
 
 __all__ = [
     "BackendSpec",
@@ -22,4 +22,5 @@ __all__ = [
     "create_backend",
     "register_backend",
     "resolve_spec",
+    "with_schema_instruction",
 ]

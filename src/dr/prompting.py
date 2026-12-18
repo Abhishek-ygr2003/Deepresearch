@@ -17,7 +17,7 @@ PROMPT_DIR = Path(__file__).with_name("prompts")
 
 # role -> task names shipped with the package
 PROMPT_TASKS: dict[str, tuple[str, ...]] = {
-    "planner": ("plan",),
+    "planner": ("plan", "gaps"),
     "extractor": ("claims",),
     "verifier": ("verify",),
     "writer": ("section", "continue"),

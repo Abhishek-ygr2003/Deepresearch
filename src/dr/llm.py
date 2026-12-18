@@ -15,7 +15,13 @@ from contextlib import suppress
 from typing import Any
 
 from .config import ModelsCfg
-from .providers import ChatBackend, LLMError, create_backend, resolve_spec
+from .providers import (
+    ChatBackend,
+    LLMError,
+    create_backend,
+    resolve_spec,
+    with_schema_instruction,
+)
 from .telemetry import span
 
 CHARS_PER_TOKEN = 4.0
@@ -206,16 +212,7 @@ class LLM:
                     "json_schema": {"name": schema_name, "strict": True, "schema": schema},
                 }
             else:
-                payload["messages"] = [
-                    *messages,
-                    {
-                        "role": "system",
-                        "content": (
-                            "Return only JSON that validates against this schema, no prose:\n"
-                            + json.dumps(schema)
-                        ),
-                    },
-                ]
+                payload["messages"] = with_schema_instruction(messages, schema)
 
         cache_key = None
         if self.cache is not None:

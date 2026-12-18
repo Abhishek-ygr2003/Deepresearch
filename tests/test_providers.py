@@ -292,7 +292,10 @@ def test_schema_fallback_is_owned_by_override_backend():
         first, second = (item["payload"] for item in override_server.requests)
         assert "response_format" in first
         assert "response_format" not in second
-        assert "validates against this schema" in second["messages"][-1]["content"]
+        assert second["messages"][0]["role"] == "system"
+        assert "validates against this schema" in second["messages"][0]["content"]
+        assert "sys" in second["messages"][0]["content"]
+        assert second["messages"][1]["role"] == "user"
     finally:
         default_server.close()
         override_server.close()
@@ -312,8 +315,11 @@ def test_json_schema_disabled_sends_schema_instruction_not_response_format(model
     assert len(model_server.requests) == 1
     payload = model_server.requests[0]["payload"]
     assert "response_format" not in payload
-    assert "validates against this schema" in payload["messages"][-1]["content"]
-    assert payload["messages"][-1]["role"] == "system"
+    assert payload["messages"][0]["role"] == "system"
+    assert "validates against this schema" in payload["messages"][0]["content"]
+    assert "sys" in payload["messages"][0]["content"]
+    assert payload["messages"][1]["role"] == "user"
+    assert all(message["role"] != "system" for message in payload["messages"][1:])
 
 
 def test_role_override_api_key_env_never_leaks_via_error_scrubbing(monkeypatch, model_server):

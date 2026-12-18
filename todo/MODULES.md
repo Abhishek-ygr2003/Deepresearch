@@ -3,27 +3,29 @@
 Status key: **DONE** = implemented and covered by tests · **PARTIAL** = useful subset shipped,
 rest listed · **TODO** = not started.
 
-Last updated: 2026-12-16 (planning refresh after the v0.3.0 benchmark and roadmap review).
+Last updated: 2026-12-17 (v0.4.0 working-tree sync + dual-mode local/enterprise execution plan).
 
 ## At a glance
 
 | # | Module | Status | Achieved | Remaining (next) |
 |---|---|---|---|---|
 | M1 | Release hygiene & community files | **DONE** | LICENSE (MIT), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, issue/PR templates, `.gitignore` | - |
-| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix (Linux 3.11-3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gates; CI green for `3ff7460` (6/6 jobs); wheel built and installed in a clean venv (web assets + `py.typed` present); release workflow; Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`; `dr-research==0.3.0` published | Docker CLI was not installed locally; CI validates compose/build/health, but live Compose connectivity to a host model endpoint remains untested; optional coverage badge |
-| M3 | Storage & SQLite safety | **DONE** (core) | Per-thread connections, `busy_timeout=5000`, WAL, close-all, `budget_reservations`, `PRAGMA user_version` schema v2, idempotent legacy migrations, `Store.schema_version` / `migrations_applied`, `migrate_database`, `dr migrate`, SQLite chat/embedding caches | Close Store on every CLI path (audit); optional stale-reservation sweep on startup |
+| M2 | CI, packaging, Docker | **PARTIAL** | CI matrix (Linux 3.11-3.13, Windows 3.12, package build, docs build); full ruff + mypy + 80% coverage gates; CI green through `70120ee` (7/7 jobs); wheel built and installed in a clean venv (web assets + `py.typed` present); release workflow; Dockerfile, `.dockerignore`, compose with SearXNG + `dr`, `run.docker.yaml`; `dr-research==0.3.1` published on PyPI | Docker CLI was not installed locally; live Compose connectivity to a host model endpoint remains untested; optional coverage badge; commit & tag `v0.4.0` after live benchmark |
+| M3 | Storage & SQLite safety | **DONE** (core) | Per-thread connections, `busy_timeout=5000`, WAL, close-all, `budget_reservations`, `PRAGMA user_version` schema v3 (`v0.4` pass/subquestion provenance), idempotent migrations, `migrate_database`, `dr migrate`, SQLite chat/embedding caches, CLI `Store` closing audit (`v0.3.1`) | Optional stale-reservation sweep on startup |
 | M4 | Budget gate | **PARTIAL** | Atomic token reservation before dispatch; reservation released on success/failure; `tokens_reserved` in status/UI snapshot; StubStore fallback | Per-phase caps, `max_cost_usd`, stale-reservation cleanup, budget burn-down UI |
 | M5 | Provider / LLM layer | **DONE** (core) | `src/dr/providers/` (`ChatBackend` protocol, `Capabilities`, `OpenAIBackend`, presets openai/lmstudio/ollama/vllm/openrouter, `register_backend`, `resolve_spec`); flat or mapping-shaped role config with per-role `backend`/`base_url`/`api_key_env`/`json_schema` overrides; bearer auth, schema-400 fallback, error scrubbing, LM Studio probe, `/models` discovery owned by backend; LLM facade keeps retries, budget, ledger, truncation/length handling; `dr init` presets incl. ollama defaults + openrouter | Use `models.context_window` in doctor/planner truncation checks; expose reasoning/vision capability flags to phases; per-model endpoint when two roles share one model ID (currently one endpoint per model ID, documented) |
-| M6 | Config & customization | **PARTIAL** | Prompts as packaged Markdown files (`src/dr/prompts/<role>/<task>.md`) loaded by `src/dr/prompting.py`; `prompts.dir` overrides; `dr prompts` list/show/export; prompt source+hash in manifest; `cache.enabled`; validated webhooks; strict model config; generated `docs/config.md` + drift test; `dr init` quick/balanced/deep profiles | Research-loop and source-quality controls; reusable validated preset files; search/fetch/report configuration; settings editor; prompt diff/version workflow |
-| M7 | Search, fetch, ingest | **PARTIAL** | Parallel search with deterministic query-order assembly (`p2_find.py`); domain deny list; concurrent fetch + dedup; P4 cross-page embedding batches (`EMBED_TOKEN_BUDGET = 6000`) and partial-hit cache | Iterative query reformulation; source quality/SEO suppression; configurable search backends; polite retries/per-domain limits; opt-in JS fallback; local corpus/URL/RSS ingestion and `dr ask` |
-| M8 | Pipeline & report | **PARTIAL** | P0-P6 machine, resume/backfill, verifier, synthesis, report/coverage/graph/manifest, rejected appendix, exports; untrusted-source prompts; prompt-injection fixture test; stable quote/citation checks | Bounded per-subquestion research loop; claim provenance/normalization; contradiction-aware synthesis; report templates/styles; checkpoint resume and in-flight cancellation |
+| M6 | Config & customization | **PARTIAL** | Prompts as packaged Markdown files (`src/dr/prompts/<role>/<task>.md`, incl. `planner/gaps.md`); `prompts.dir` overrides; `dr prompts`; prompt hashes; caches/webhooks; strict model config; generated `docs/config.md` + drift test; v0.4 `gap.*`, `fetch.*`, `digest.*`, `verify.*`, `report.*`, `search.language/region/backends`, `quality.domain_*`/`deprioritize_patterns` config sections wired and tested | Preset files; settings editor; prompt diff/version workflow |
+| M7 | Search, fetch, ingest | **PARTIAL** | Parallel deterministic search; v0.4 Brave/Tavily/Exa/composite backends, configurable language/region, per-backend rate limit + 429/503 Retry-After; packaged configurable domain tiers/allow/deny/anti-SEO penalty; fetch Retry-After retries, per-domain limiter, optional robots.txt, opt-in Playwright JS fallback under SSRF checks; concurrent fetch + dedup; cross-page embedding batches + partial-hit cache | Local corpus/URL/RSS ingestion and connectors; `dr ask` |
+| M8 | Pipeline & report | **PARTIAL** | P0-P6 machine plus v0.4 bounded gap-filling pass loop (`p5b_gaps.py`) with pass/subquestion provenance, resume, dedup, budget/pass/page stops, zero-evidence explanation; contradiction-aware attributed conflict prose; report/coverage/graph/manifest, rejected appendix, exports; untrusted-source prompts; injection and quote/citation checks | Report templates/styles; in-flight cancellation; richer multi-hop claim normalization |
 | M9 | CLI & developer UX | **PARTIAL** | `dr init`, `dr doctor` (offline/online/JSON), `dr models`, `dr export`, `dr migrate` (config check + DB upgrade, human/`--json`), `dr prompts`, `dr serve` (`--api-only`, webhooks), `--no-cache` on `dr research`; `dr status` prints cache stats; updated help text | Rich progress + `--json` NDJSON events + `--log-file`; `dr status --watch`; `dr bench`, `dr diff`, `dr clean`, `dr backup`/`restore`; `dr research --preset` + interactive `dr init` wizard |
 | M10 | Web UI & service | **PARTIAL** | Loopback FastAPI app with run start/stop/resume/delete, claims, graph, report, exports, events, webhook test, API-only mode | Durable queue/worker recovery; auth/RBAC and tenant isolation; live event stream; run comparison/claim filters; safe remote-binding policy |
-| M11 | Tests & quality | **PARTIAL** | 306 tests and ~84% coverage at v0.3.1 (294/~82.7% at v0.3.0); fake OpenAI-compatible model server; golden E2E; existing SSRF, path traversal, SQL injection, prompt-injection, and secret-redaction tests; Ruff/mypy/Bandit/pip-audit gates | Scripted gap-loop/budget-stop/resume tests; source-quality/contradiction fixtures; multi-tenant negative tests; reviewed holdout benchmark |
+| M11 | Tests & quality | **PARTIAL** | 341 tests at v0.4.0 with gap-loop/resume/dedup/budget-stop/zero-evidence, source-quality, search-adapter, fetch-politeness, contradiction, Playwright SSRF route/redirect, mixed transient pass-boundary, and coverage source-selection tests; model server, golden E2E, security tests; Ruff/mypy gates | Property tests; multi-tenant negative tests; full live v0.4 benchmark/holdout scoring |
 | M12 | Docs & distribution | **PARTIAL** | README, CHANGELOG, sample run, demo GIF/screenshots, MkDocs site/config reference, published `dr-research==0.3.0` and documented benchmark | Shared-service/enterprise deployment guides; GHCR/CITATION metadata; keep product claims tied to measured quality |
-| M13 | Evaluation & benchmark | **PARTIAL** | Deterministic `dr evaluate`; reviewed 10-case benchmark with published hardware, command, and results; manifest prompt/cache identity | Fix nDCG > 1.0; expand reviewed cases and reserve holdout; add source diversity, claim precision/coverage, contradiction and cost/latency measures |
+| M13 | Evaluation & benchmark | **PARTIAL** | Deterministic `dr evaluate`; nDCG fixed in v0.3.1; original 10-case reviewed benchmark with published baseline; v0.4 expanded `benchmark.jsonl` to 20 cases (10 new labels pending review) and added disjoint 5-case `holdout.jsonl`; manifest prompt/cache identity | Run expanded benchmark + holdout on live model and review new labels before making v0.4 metric claims; add source diversity, contradiction, cost/latency measures |
 | M14 | Performance & parallelism | **PARTIAL** | Parallel search with deterministic assembly; concurrent fetches; thread-safe store and token reservations; cross-page cached embedding batches | Reproducible phase benchmark; provider-specific rate limits; capability-gated embedding/LLM concurrency; durable multi-run workers |
 | M15 | Handoff & tracking | **DONE** | `todo/README.md` plan, this tracker, `todo/HANDOFF.md`, `todo/01..09` detailed plans | Keep statuses updated at each session end |
+| M16 | Multi-user queue, auth & RBAC | **TODO** | Target for v0.6: design & API boundaries documented in `02-architecture.md` and `04-ux-and-customization.md` | Durable `jobs` queue + `N` workers (`server.max_concurrent_runs`); `api_key`/`oidc` auth + RBAC; tenant isolation & quotas; safe `0.0.0.0` bind guard; SSE stream & indexed `/api/runs` |
+| M17 | Enterprise storage, security & ops | **TODO** | Target for v1.0: protocol boundaries (`StoreProtocol`, `VectorStoreProtocol`, `BlobStoreProtocol`, `QueueProtocol`) defined in `02-architecture.md` | `PostgresStore` + `PgVectorStore`/`Qdrant` + `S3BlobStore` + `Redis`/`SKIP LOCKED`; `dr worker`; unified `services/ssrf.py` egress rules; `audit_log`, `/metrics`, Helm chart |
 
 ## Module details
 
@@ -222,11 +224,12 @@ per-role endpoints.
   embed failure handling).
 
 **Remaining**
-- [ ] Research loop that creates targeted follow-up queries only for unresolved subquestions.
-- [ ] Configurable source authority, content-farm penalty, language/region, and search adapters.
-- [ ] Fetch politeness/retries and optional JS rendering, all under the same SSRF policy.
-- [ ] Local corpus and URL ingestion, then RSS/academic connectors and corpus-grounded `dr ask`.
-- [ ] Parallel embedding requests only when backend capability and measured benefit justify it.
+- [x] Research loop that creates targeted follow-up queries only for unresolved subquestions (`p5b_gaps.py`, `v0.4.0`).
+- [x] Configurable source authority, content-farm penalty, language/region, and search adapters (`domain_tiers.yaml`, Brave/Tavily/Exa/`composite`, `v0.4.0`).
+- [x] Fetch politeness/retries and optional JS rendering, all under the same SSRF policy (`FetchCfg`, Playwright fallback, `v0.4.0`).
+- [ ] Bounded 1-hop primary-source link traversal (`P3b`) and HTTP `ETag`/`Last-Modified` fetch cache (`v0.5`).
+- [ ] Local corpus and URL ingestion (`dr ingest`), RSS/academic connectors, and corpus-grounded `dr ask` (`v0.5`).
+- [ ] Parallel embedding requests only when backend capability and measured benefit justify it (`v0.5`).
 
 ---
 
@@ -244,9 +247,9 @@ flag on `dr research`; pipeline passes the project `Store` into `LLM` for cachin
 installs `[exports]` and exercises PDF/DOCX/PPTX export paths.
 
 **Remaining**
-- [ ] Bounded iterative gap-filling with pass/subquestion provenance and budget-aware stop.
-- [ ] Claim normalization and evidence-diversity-aware contradiction handling.
-- [ ] Report templates/citation styles, safe checkpoint resume, and cancellation propagation.
+- [x] Bounded iterative gap-filling with pass/subquestion provenance and budget-aware stop (`p5b_gaps.py`, `v0.4.0`).
+- [x] Claim normalization and evidence-diversity-aware contradiction handling (`v0.3.1` + `v0.4.0`).
+- [ ] Report templates/citation styles, `dr resume --from pN`, and in-flight HTTP cancellation propagation (`v0.5`).
 
 ---
 
@@ -409,3 +412,27 @@ pull-request CI.
 
 **Rule for the next session:** update the status column here and append a dated entry to
 `HANDOFF.md` before stopping.
+
+---
+
+### M16 - Multi-user queue, auth & RBAC — TODO (v0.6)
+
+- Replace `ThreadPoolExecutor(max_workers=1)` / HTTP 409 lock in `src/dr/web.py` with a
+  persistent `jobs` table, bounded worker pool (`server.max_concurrent_runs`), and
+  heartbeat crash recovery.
+- Add `auth.mode` (`none` loopback-only | `api_key` | `oidc`), `admin`/`researcher`/`viewer`
+  RBAC, `tenant_id` scoping on every table/endpoint, per-tenant daily quotas in `BudgetGate`,
+  and fail-closed non-loopback binding.
+- Upgrade dashboard/API with `/api/runs/{id}/stream` (SSE), paginated claim filters,
+  settings editor, run diff, and `O(1)` indexed run lookup.
+
+---
+
+### M17 - Enterprise storage, security & ops — TODO (v1.0)
+
+- Extract `StoreProtocol`, `VectorStoreProtocol`, `BlobStoreProtocol`, `QueueProtocol` while
+  keeping `SqliteStore + LanceVStore + LocalBlobStore` as the zero-setup `mode: local` default.
+- Implement `PostgresStore`, `PgVectorStore` (or Qdrant), `S3BlobStore`, and `Redis` /
+  Postgres `SKIP LOCKED` queue with `dr worker` horizontal workers.
+- Unify `src/dr/services/ssrf.py` egress rules across fetch/browser/webhooks; add immutable
+  `audit_log`, `/metrics` Prometheus endpoint, OTel spans, and Helm/Kubernetes manifests.

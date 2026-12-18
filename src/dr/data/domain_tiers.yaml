@@ -1,0 +1,75 @@
+# Packaged source-tier defaults. Override per project with quality.domain_tiers,
+# quality.domain_allow, quality.domain_deny, and quality.deprioritize_patterns.
+primary_suffixes:
+  - .gov
+  - .mil
+  - .int
+  - .edu
+  - .ac.uk
+reputable:
+  - reuters.com
+  - apnews.com
+  - bbc.co.uk
+  - bbc.com
+  - ft.com
+  - wsj.com
+  - bloomberg.com
+  - nature.com
+  - science.org
+  - ieee.org
+  - acm.org
+  - sciencedirect.com
+  - springer.com
+  - arxiv.org
+  - nih.gov
+  - who.int
+  - economist.com
+  - nytimes.com
+  - washingtonpost.com
+  - theguardian.com
+  - technologyreview.com
+  - arstechnica.com
+  - statista.com
+  - oecd.org
+  - iea.org
+  - irena.org
+  - wmo.int
+  - semi.org
+  - hai.stanford.edu
+general:
+  - wikipedia.org
+  - medium.com
+  - substack.com
+  - forbes.com
+  - cnbc.com
+  - techcrunch.com
+  - wired.com
+  - theverge.com
+ugc:
+  - reddit.com
+  - quora.com
+  - stackexchange.com
+  - stackoverflow.com
+  - x.com
+  - twitter.com
+  - facebook.com
+  - youtube.com
+  - tiktok.com
+  - linkedin.com
+  - pinterest.com
+  - blogspot.com
+  - wordpress.com
+# Hostname fragments treated as programmatic market-research / SEO content farms.
+deprioritize_patterns:
+  - precedenceresearch.com
+  - persistencemarketresearch.com
+  - marketsandmarkets.com
+  - grandviewresearch.com
+  - researchandmarkets.com
+  - mordorintelligence.com
+  - fortunebusinessinsights.com
+  - gminsights.com
+  - expertmarketresearch.com
+  - marketresearchfuture.com
+  - verifiedmarketresearch.com
+  - databridgemarketresearch.com
